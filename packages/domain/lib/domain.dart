@@ -8,5 +8,6 @@ export 'src/ports.dart';
 export 'src/request_status.dart';
 export 'src/result.dart';
 export 'src/rules.dart';
+export 'src/sync.dart';
 export 'src/transitions.dart';
 export 'src/user.dart';

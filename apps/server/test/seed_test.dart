@@ -60,13 +60,13 @@ void main() {
       'INSERT INTO requests (client_id, provider_id, service, note, status, created_at, updated_at) '
       "VALUES ('c-sava', 'p-ana', 'mastering', 'Proba', 'sent', now(), now()) RETURNING id",
     );
-    expect(rows.single[0], 'r-21');
-    await database.execute("DELETE FROM requests WHERE id = 'r-21'");
+    expect(rows.single[0], 'r-24');
+    await database.execute("DELETE FROM requests WHERE id = 'r-24'");
   });
 
   test('ponovno pokretanje ne puni bazu dvaput', () async {
     expect(await seedDemoData(database, now: DateTime.now(), demoPassword: demoPassword), isFalse);
-    expect(await SoundStore(database).countRequests(), 20);
+    expect(await SoundStore(database).countRequests(), 23);
   });
 
   test('baza odbija stanje koje ne postoji', () async {

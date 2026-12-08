@@ -27,7 +27,7 @@ const _providers = [
     genres: [Genre.hipHop, Genre.rnb],
     services: [ServiceType.mixing, ServiceType.mastering],
     priceFrom: 80,
-    capacity: 3,
+    capacity: 6,
     bio: 'Audio inženjer, 10 godina miksa za hip-hop i R&B izdanja.',
   ),
   Provider(
@@ -92,7 +92,7 @@ const _providers = [
 ];
 
 /// Zahtevi svih klijenata, svako stanje bar jednom. Jelena ima tačno jedno slobodno mesto (trka na odbrani),
-/// Marko i Đorđe nemaju slobodnih mesta.
+/// Marko (6 mesta, svih 6 zauzeto) i Đorđe nemaju slobodnih mesta.
 const _requests = <(String, String, ServiceType, RequestStatus, String, int)>[
   ('c-sava', 'p-marko', ServiceType.mixing, RequestStatus.sent, 'Miks singla „Noćna vožnja“.', 0),
   ('c-sava', 'p-ana', ServiceType.mastering, RequestStatus.accepted, 'Mastering EP-a za Spotify.', 0),
@@ -114,6 +114,10 @@ const _requests = <(String, String, ServiceType, RequestStatus, String, int)>[
   ('c-iva', 'p-nikola', ServiceType.mixing, RequestStatus.accepted, 'Miks elektronske numere.', 0),
   ('c-iva', 'p-ana', ServiceType.mastering, RequestStatus.rejected, 'Mastering 10 pesama za sutra.', 0),
   ('c-iva', 'p-jelena', ServiceType.vocals, RequestStatus.completed, 'Toplajn za pop pesmu.', 2),
+  // KT3: još poslatih zahteva klijent1 → pruzalac1, da se otkazivanje bez mreže i sukob mogu pokazati više puta.
+  ('c-sava', 'p-marko', ServiceType.mixing, RequestStatus.sent, 'Miks pesme „Kiša u Beogradu“.', 0),
+  ('c-sava', 'p-marko', ServiceType.mastering, RequestStatus.sent, 'Mastering EP-a „Leto“.', 0),
+  ('c-sava', 'p-marko', ServiceType.mixing, RequestStatus.sent, 'Miks akustične verzije.', 0),
 ];
 
 /// Puni praznu bazu početnim podacima, u jednoj transakciji. Nad bazom koja već ima podatke ne radi ništa.

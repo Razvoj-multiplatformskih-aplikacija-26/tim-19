@@ -56,7 +56,12 @@ final class InMemoryBackend implements RequestsRepository, ProvidersRepository, 
   }
 
   @override
-  Future<Result<CollaborationRequest>> apply(RequestAction action, RequestId id, {required RequestStatus from}) async {
+  Future<Result<CollaborationRequest>> apply(
+    RequestAction action,
+    RequestId id, {
+    required RequestStatus from,
+    String? idempotencyKey,
+  }) async {
     await _roundTrip();
     final index = _requests.indexWhere((r) => r.id == id);
     if (index < 0) return const Failure(NotFound());

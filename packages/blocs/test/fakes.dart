@@ -101,13 +101,17 @@ final class FakeRepository implements RequestsRepository, ProvidersRepository, C
   }
 
   @override
-  Future<Result<CollaborationRequest>> apply(RequestAction action, RequestId id, {required RequestStatus from}) async {
+  Future<Result<CollaborationRequest>> apply(
+    RequestAction action,
+    RequestId id, {
+    required RequestStatus from,
+    String? idempotencyKey,
+  }) async {
     _maybeFail();
     final index = stored.indexWhere((r) => r.id == id);
     if (index < 0) return const Failure(NotFound());
-    // Kao server: izmena nad zastarelim stanjem se odbija.
-    if (stored[index].status != from) return Failure(StaleRequest(stored[index].status));
-    final next = applyAction(action, stored[index], by: session);
+    // Kao server: pravilo sukoba iz domena (izmena nad zastarelim stanjem se odbija, osim iste namere).
+    final next = resolveAction(action, stored[index], seen: from, by: session);
     if (next case Success(:final value)) stored[index] = value;
     return next;
   }

@@ -128,7 +128,9 @@ final class RequestHandlers {
   Future<Response> reopen(Request request) => _act(request, RequestAction.reopen);
 
   /// Akcija nad zahtevom u transakciji, sa zaključanim redom zahteva. Redosled: postoji li, sme li da ga vidi,
-  /// da li je u stanju koje je korisnik video (inače `stale-request`), pa akcija iz domena i upis.
+  /// pa pravilo sukoba iz domena ([resolveAction]): ako je zahtev i dalje u stanju koje je korisnik video,
+  /// akcija iz domena i upis; ako je već tamo gde bi ga akcija odvela (ista namera), uspeh bez upisa; inače
+  /// `stale-request`. Zaključan red znači da od dve istovremene izmene prva koja stigne važi.
   Future<Response> _act(Request request, RequestAction action) async {
     final user = _user(request);
     final id = _requestId(request);
@@ -138,9 +140,10 @@ final class RequestHandlers {
       final stored = await store.request(id, lock: true);
       if (stored == null) return const Failure<CollaborationRequest>(NotFound());
       if (!AccessPolicy.canView(user, stored)) return const Failure<CollaborationRequest>(NotAllowed());
-      if (stored.status != seen) return Failure<CollaborationRequest>(StaleRequest(stored.status));
-      final next = applyAction(action, stored, by: user);
-      if (next case Success(:final value)) await store.updateRequest(value, now: _now());
+      final next = resolveAction(action, stored, seen: seen, by: user);
+      if (next case Success(:final value) when value.status != stored.status) {
+        await store.updateRequest(value, now: _now());
+      }
       return next;
     });
     return _respond(result);

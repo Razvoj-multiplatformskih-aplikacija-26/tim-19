@@ -43,9 +43,16 @@ abstract interface class RequestsRepository {
   /// Novi zahtev u ime prijavljenog klijenta.
   Future<Result<CollaborationRequest>> create(NewRequest draft);
 
-  /// Akcija nad zahtevom. [from] je stanje koje je korisnik video; ako se u međuvremenu promenilo,
-  /// odgovor je [StaleRequest] umesto izmene za koju korisnik nije znao.
-  Future<Result<CollaborationRequest>> apply(RequestAction action, RequestId id, {required RequestStatus from});
+  /// Akcija nad zahtevom. [from] je stanje koje je korisnik video; ako se u međuvremenu promenilo, odgovor je
+  /// [StaleRequest] umesto izmene za koju korisnik nije znao (osim iste namere, vidi `resolveAction`).
+  /// [idempotencyKey] je ključ operacije iz reda bez mreže: isti ključ, ponovljen posle izgubljenog odgovora,
+  /// ne pravi novi efekat.
+  Future<Result<CollaborationRequest>> apply(
+    RequestAction action,
+    RequestId id, {
+    required RequestStatus from,
+    String? idempotencyKey,
+  });
 }
 
 abstract interface class ProvidersRepository {

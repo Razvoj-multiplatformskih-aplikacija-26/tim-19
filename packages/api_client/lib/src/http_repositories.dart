@@ -39,7 +39,12 @@ final class HttpRequestsRepository implements RequestsRepository {
       _result(await _api.post(ApiPaths.requests, body: draft.toDto().toJson()));
 
   @override
-  Future<Result<CollaborationRequest>> apply(RequestAction action, RequestId id, {required RequestStatus from}) async {
+  Future<Result<CollaborationRequest>> apply(
+    RequestAction action,
+    RequestId id, {
+    required RequestStatus from,
+    String? idempotencyKey,
+  }) async {
     final path = switch (action) {
       RequestAction.cancel => ApiPaths.cancellation(id.value),
       RequestAction.complete => ApiPaths.completion(id.value),
@@ -49,7 +54,13 @@ final class HttpRequestsRepository implements RequestsRepository {
       RequestAction.close => ApiPaths.closure(id.value),
       RequestAction.reopen => ApiPaths.reopening(id.value),
     };
-    return _result(await _api.post(path, body: ActionDto(from: from.toDto()).toJson()));
+    return _result(
+      await _api.post(
+        path,
+        body: ActionDto(from: from.toDto()).toJson(),
+        headers: {ApiHeaders.idempotencyKey: ?idempotencyKey},
+      ),
+    );
   }
 
   /// Zahtev koji je server prihvatio, a ova verzija ne razume (novo stanje), je [ServerRejected]: korisnik

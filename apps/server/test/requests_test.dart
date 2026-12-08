@@ -12,8 +12,8 @@ import 'package:test/test.dart';
 
 import 'support.dart';
 
-// Početni podaci (seed.dart): klijent1 = c-sava (r-1 … r-5), klijent2 = c-mila (r-6 … r-8),
-// pruzalac1 = p-marko (r-1, r-4, r-6, r-15), moderator1 vidi sve.
+// Početni podaci (seed.dart): klijent1 = c-sava (r-1 … r-5, r-21 … r-23), klijent2 = c-mila (r-6 … r-8),
+// pruzalac1 = p-marko (r-1, r-4, r-6, r-15, r-21 … r-23), moderator1 vidi sve.
 
 late Pool<void> database;
 late TestServer server;
@@ -94,20 +94,20 @@ void main() {
   group('šta od zapisa vidi koja uloga', () {
     test('klijent vidi samo svoje zahteve', () async {
       final page = pageOf(await get(ApiPaths.requests, sava));
-      expect(page.total, 5);
+      expect(page.total, 8);
       expect(page.items.map((r) => r.clientId).toSet(), {'c-sava'});
     });
 
     test('pružalac vidi samo zahteve upućene njemu', () async {
       final page = pageOf(await get(ApiPaths.requests, marko));
-      expect(page.items.map((r) => r.id), unorderedEquals(['r-1', 'r-4', 'r-6', 'r-15']));
+      expect(page.items.map((r) => r.id), unorderedEquals(['r-1', 'r-4', 'r-6', 'r-15', 'r-21', 'r-22', 'r-23']));
     });
 
     test('moderator vidi sve, po stranama i po stanju', () async {
       final first = pageOf(await get(ApiPaths.requests, kosta, {ApiQuery.limit: '5'}));
-      expect([first.total, first.items.length, first.hasMore], [20, 5, true]);
-      final last = pageOf(await get(ApiPaths.requests, kosta, {ApiQuery.limit: '5', ApiQuery.offset: '15'}));
-      expect([last.items.length, last.hasMore], [5, false]);
+      expect([first.total, first.items.length, first.hasMore], [23, 5, true]);
+      final last = pageOf(await get(ApiPaths.requests, kosta, {ApiQuery.limit: '5', ApiQuery.offset: '20'}));
+      expect([last.items.length, last.hasMore], [3, false]);
       expect({...first.items.map((r) => r.id)}.intersection({...last.items.map((r) => r.id)}), isEmpty);
       final delivered = pageOf(await get(ApiPaths.requests, kosta, {ApiQuery.status: RequestStatusDto.delivered}));
       expect(delivered.items.map((r) => r.id), unorderedEquals(['r-4', 'r-5', 'r-10', 'r-16']));
@@ -162,7 +162,7 @@ void main() {
         const NewRequestDto(providerId: 'p-marko', service: ServiceDto.mixing, note: 'x'),
       );
       expectProblem(answer, 409, ErrorCodes.noFreeSlots);
-      expect(bodyOf(answer)['max'], 3);
+      expect(bodyOf(answer)['max'], 6);
     });
 
     test('klijent je onaj iz prijave, ne iz tela; server šalje obaveštenje pružaocu', () async {

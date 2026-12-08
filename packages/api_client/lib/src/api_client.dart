@@ -56,12 +56,20 @@ final class ApiClient {
 
   Future<ApiAnswer> get(String path, {Map<String, String>? query}) => _send('GET', path, query: query);
 
-  Future<ApiAnswer> post(String path, {Map<String, Object?>? body}) => _send('POST', path, body: body);
+  Future<ApiAnswer> post(String path, {Map<String, Object?>? body, Map<String, String> headers = const {}}) =>
+      _send('POST', path, body: body, headers: headers);
 
   Future<ApiAnswer> delete(String path) => _send('DELETE', path);
 
-  Future<ApiAnswer> _send(String method, String path, {Map<String, String>? query, Map<String, Object?>? body}) async {
+  Future<ApiAnswer> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Map<String, Object?>? body,
+    Map<String, String> headers = const {},
+  }) async {
     final request = http.Request(method, baseUri.replace(path: path, queryParameters: query))
+      ..headers.addAll(headers)
       ..headers['Accept'] = 'application/json';
     if (!keepsSessionInCookie) {
       if (await tokens.read() case final token?) request.headers['Authorization'] = 'Bearer $token';
@@ -91,6 +99,10 @@ final class ApiClient {
       if (problem.code case ErrorCodes.sessionExpired || ErrorCodes.signInRequired) {
         _expirations.add(null);
         throw const RepositoryException('Prijava je istekla', failure: RepositoryFailure.sessionExpired);
+      }
+      // Ista operacija se još izvršava na serveru (prethodni pokušaj): nije odbijanje, red pokušava ponovo.
+      if (problem.code == ErrorCodes.idempotencyKeyInUse) {
+        throw const RepositoryException('Ista operacija je još u toku', failure: RepositoryFailure.serverError);
       }
       return ApiRejected(problem.toDomainError());
     }

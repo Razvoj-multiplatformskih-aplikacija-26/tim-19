@@ -5,6 +5,7 @@ library;
 
 export 'src/catalog_dto.dart';
 export 'src/error_codes.dart';
+export 'src/headers.dart';
 export 'src/json.dart' show instantToJson;
 export 'src/page_dto.dart';
 export 'src/paths.dart';

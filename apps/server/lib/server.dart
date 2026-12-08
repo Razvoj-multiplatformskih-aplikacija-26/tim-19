@@ -3,6 +3,7 @@ export 'src/app.dart';
 export 'src/config.dart';
 export 'src/env_file.dart';
 export 'src/handlers.dart';
+export 'src/idempotency.dart';
 export 'src/notifications.dart';
 export 'src/seed.dart';
 export 'src/sessions.dart';

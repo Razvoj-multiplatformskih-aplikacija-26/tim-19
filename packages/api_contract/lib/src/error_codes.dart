@@ -26,4 +26,11 @@ abstract final class ErrorCodes {
   static const unsupportedMediaType = 'unsupported-media-type';
   static const payloadTooLarge = 'payload-too-large';
   static const serverError = 'server-error';
+
+  // Ključ operacije (Idempotency-Key).
+  /// Isti ključ je već upotrebljen za operaciju sa drugim telom; ne ponavlja se.
+  static const idempotencyKeyReused = 'idempotency-key-reused';
+
+  /// Operacija sa istim ključem se još izvršava; klijent pokušava ponovo kasnije.
+  static const idempotencyKeyInUse = 'idempotency-key-in-use';
 }

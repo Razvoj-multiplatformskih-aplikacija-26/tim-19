@@ -69,7 +69,7 @@ void main() {
     final moderator = client();
     await HttpSessionRepository(moderator)
         .signIn(username: 'moderator1', password: demoPassword, app: ClientApp.backoffice);
-    expect((await HttpRequestsRepository(moderator).requests(limit: 5)).total, greaterThanOrEqualTo(20));
+    expect((await HttpRequestsRepository(moderator).requests(limit: 5)).total, greaterThanOrEqualTo(23));
     expect(await HttpClientsRepository(moderator).allClients(), hasLength(6));
 
     final wrong = await HttpSessionRepository(client())

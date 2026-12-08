@@ -153,6 +153,33 @@ void main() {
       expect(result.valueOrNull?.status, RequestStatus.cancelled);
       expect(server.calls.single.url.path, '/api/v1/requests/r-1/cancellation');
       expect(jsonDecode(server.calls.single.body), {'from': 'sent'});
+      expect(server.calls.single.headers.containsKey(ApiHeaders.idempotencyKey), isFalse);
+    });
+
+    test('operacija iz reda nosi svoj ključ uz svaki pokušaj', () async {
+      server.answer = (_) => jsonResponse(requestJson('r-1', RequestStatusDto.cancelled));
+      final repository = HttpRequestsRepository(api());
+      for (var i = 0; i < 2; i++) {
+        await repository.apply(
+          RequestAction.cancel,
+          const RequestId('r-1'),
+          from: RequestStatus.sent,
+          idempotencyKey: 'k-1',
+        );
+      }
+      expect(server.calls.map((c) => c.headers[ApiHeaders.idempotencyKey]), ['k-1', 'k-1']);
+    });
+
+    test('ista operacija još u toku na serveru nije odbijanje, nego greška koju red ponavlja', () async {
+      server.answer = (_) => jsonResponse(
+        const ProblemDto(status: 409, code: ErrorCodes.idempotencyKeyInUse, title: 'u toku').toJson(),
+        409,
+      );
+      await expectLater(
+        HttpRequestsRepository(api())
+            .apply(RequestAction.cancel, const RequestId('r-1'), from: RequestStatus.sent, idempotencyKey: 'k-1'),
+        throwsA(isA<RepositoryException>().having((e) => e.failure, 'failure', RepositoryFailure.serverError)),
+      );
     });
 
     test('pravilo koje je proverio server stiže kao ista greška iz domena, sa granicom', () async {
