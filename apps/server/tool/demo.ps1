@@ -46,7 +46,7 @@ Call POST '/api/v1/sessions' "{`"username`":`"klijent1`",`"password`":`"$Passwor
 Step 'Napomena duža od 500 znakova: 422 note-too-long, granica max 500 (isto pravilo kao u formi)'
 Call POST '/api/v1/requests' "{`"providerId`":`"p-ana`",`"service`":`"mastering`",`"note`":`"$('a' * 501)`"}" $sava
 
-Step 'Pružalac bez slobodnih mesta: 409 no-free-slots, max 3'
+Step 'Pružalac bez slobodnih mesta: 409 no-free-slots, max 6'
 Call POST '/api/v1/requests' '{"providerId":"p-marko","service":"mixing","note":"Miks"}' $sava
 
 Step 'Otkazivanje prihvaćenog zahteva r-2: 409 cancel-not-allowed'
