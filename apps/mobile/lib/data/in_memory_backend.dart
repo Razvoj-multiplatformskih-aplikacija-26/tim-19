@@ -20,10 +20,17 @@ final class InMemoryBackend implements RequestsRepository, ProvidersRepository, 
 
   /// Koliko sledećih poziva liste vraća prazan odgovor.
   int emptyResponses = 0;
+
+  /// Telefon bez mreže: svaki poziv baca „nema veze“ dok se ne vrati na `false`.
+  bool offline = false;
   int _nextId = 1;
+
+  /// Odgovori zapamćeni po ključu operacije, kao `idempotency_keys` na serveru.
+  final _answered = <String, Result<CollaborationRequest>>{};
 
   Future<void> _roundTrip() async {
     await Future<void>.delayed(latency);
+    if (offline) throw const RepositoryException('Nema mreže');
     if (failingRequests > 0) {
       failingRequests--;
       throw const RepositoryException('Simuliran prekid veze');
@@ -78,15 +85,22 @@ final class InMemoryBackend implements RequestsRepository, ProvidersRepository, 
     String? idempotencyKey,
   }) async {
     await _roundTrip();
+    if (_answered[idempotencyKey] case final answer?) return answer;
     final index = _requests.indexWhere((r) => r.id == id);
     if (index < 0) return const Failure(NotFound());
     final stored = _requests[index];
     if (!AccessPolicy.canView(session, stored)) return const Failure(NotAllowed());
-    // Neko je u međuvremenu promenio zahtev.
-    if (stored.status != from) return Failure(StaleRequest(stored.status));
-    final next = applyAction(action, stored, by: session);
+    // Isto pravilo kao server: prva izmena koja stigne pobeđuje, ista namera je uspeh bez upisa.
+    final next = resolveAction(action, stored, seen: from, by: session);
     if (next case Success(:final value)) _requests[index] = value;
+    if (idempotencyKey != null) _answered[idempotencyKey] = next;
     return next;
+  }
+
+  /// Drugi korisnik na drugom uređaju menja zahtev (za demo i testove sukoba).
+  void changeOnServer(RequestId id, RequestStatus status) {
+    final index = _requests.indexWhere((r) => r.id == id);
+    _requests[index] = _requests[index].copyWith(status: status);
   }
 
   @override

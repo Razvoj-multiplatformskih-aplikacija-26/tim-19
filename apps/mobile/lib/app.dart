@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:blocs/blocs.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sync/sync.dart';
 import 'package:ui/ui.dart';
 
 import 'dependencies.dart';
@@ -67,7 +70,9 @@ class _SoundConnectAppState extends State<SoundConnectApp> {
 }
 
 /// Bloc-ovi prijavljenog korisnika. Pravi ih iznova svaka prijava, pa drugi nalog ne vidi tuđe podatke.
-class _SignedInScope extends StatelessWidget {
+/// Zahtevi dolaze iz lokalne baze ([LocalFirstRequests]); red se šalje sam, i kada se aplikacija vrati u
+/// prvi plan.
+class _SignedInScope extends StatefulWidget {
   const _SignedInScope({
     super.key,
     required this.user,
@@ -81,20 +86,59 @@ class _SignedInScope extends StatelessWidget {
   final GlobalKey<ScaffoldMessengerState> messenger;
   final Widget child;
 
+  @override
+  State<_SignedInScope> createState() => _SignedInScopeState();
+}
+
+class _SignedInScopeState extends State<_SignedInScope> with WidgetsBindingObserver {
+  late final LocalFirstRequests _feed = widget.dependencies.feedFor(widget.user);
+  late final StreamSubscription<RejectedOperation> _rejections;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Odbijanje se javlja na bilo kom ekranu; kartica na listi i detalju ostaje i posle gašenja.
+    _rejections = _feed.rejections.listen((rejection) {
+      widget.messenger.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('${rejectionTitle(rejection.action)}. ${rejectionReason(rejection.reason)}')),
+        );
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Povratak u prvi plan: osvežavanje i slanje reda, bez akcije korisnika.
+    if (state == AppLifecycleState.resumed) unawaited(_feed.refresh());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_rejections.cancel());
+    unawaited(_feed.dispose());
+    super.dispose();
+  }
+
   void _onNotice(BuildContext context, RequestsState state) {
     if (state is! RequestsLoaded) return;
     final notice = state.notice;
     if (notice == null) return;
     final text = switch (notice) {
       RequestActionDone(:final action) => actionDoneMessage(action),
+      RequestActionQueued(:final action) => actionQueuedMessage(action),
       RequestActionRejected(:final error) => domainErrorMessage(error),
       RequestActionFailed(:final cause) => failureMessage(cause),
     };
-    messenger.currentState
+    widget.messenger.currentState
       ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
     // Akcija ili odbijanje sa servera menjaju slobodna mesta kod pružaoca.
-    if (notice is! RequestActionFailed) context.read<CatalogBloc>().add(const LoadCatalog());
+    if (notice is RequestActionDone || notice is RequestActionRejected) {
+      context.read<CatalogBloc>().add(const LoadCatalog());
+    }
     context.read<RequestsBloc>().add(const RequestsNoticeShown());
   }
 
@@ -102,19 +146,14 @@ class _SignedInScope extends StatelessWidget {
   Widget build(BuildContext context) => MultiBlocProvider(
     providers: [
       BlocProvider(
-        create: (_) => RequestsBloc(
-          requests: dependencies.requests,
-          providers: dependencies.providers,
-          clients: dependencies.clients,
-          user: user,
-        )..add(const LoadRequests()),
+        create: (_) => RequestsBloc(feed: _feed, user: widget.user)..add(const LoadRequests()),
       ),
-      BlocProvider(create: (_) => CatalogBloc(providers: dependencies.providers)..add(const LoadCatalog())),
+      BlocProvider(create: (_) => CatalogBloc(providers: widget.dependencies.providers)..add(const LoadCatalog())),
     ],
     child: BlocListener<RequestsBloc, RequestsState>(
       listenWhen: (previous, current) => current is RequestsLoaded && current.notice != null,
       listener: _onNotice,
-      child: child,
+      child: widget.child,
     ),
   );
 }

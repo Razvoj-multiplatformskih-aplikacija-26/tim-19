@@ -51,8 +51,9 @@ void main() {
     expect(find.text('Otkazati zahtev?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Otkaži zahtev'));
     await tester.pumpAndSettle();
-    expect(find.text('Zahtev je otkazan.'), findsOneWidget);
+    expect(find.text(actionQueuedMessage(RequestAction.cancel)), findsOneWidget);
     expect(find.text('Otkazan'), findsOneWidget);
+    expect(find.byKey(const Key('ceka-slanje')), findsNothing);
     expect(find.text('Otkaži zahtev'), findsNothing);
   });
 

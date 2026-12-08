@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ui/ui.dart';
 
+import '../widgets/sync_status.dart';
+
 /// Detalj zahteva. Dugmad su tačno akcije koje domen dozvoljava prijavljenom korisniku ([RequestsLoaded.actionsFor]):
-/// klijentu otkazivanje, potvrda isporuke i revizija, pružaocu prihvatanje i odbijanje.
+/// klijentu otkazivanje, potvrda isporuke i revizija, pružaocu prihvatanje i odbijanje. Otkazivanje radi i bez
+/// mreže: ulazi u red i zahtev odmah pokazuje da čeka slanje; odbijene operacije za ovaj zahtev stoje na vrhu.
 class RequestDetailScreen extends StatelessWidget {
   const RequestDetailScreen({super.key, required this.id});
 
@@ -36,7 +39,7 @@ class RequestDetailScreen extends StatelessWidget {
       final request = state is RequestsLoaded ? state.byId(id) : null;
       if (state is! RequestsLoaded || request == null) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Zahtev')),
+          appBar: AppBar(title: const Text('Zahtev'), bottom: const SyncBar()),
           body: switch (state) {
             RequestsLoading() => const LoadingView(),
             RequestsError(:final cause) => ErrorView(
@@ -53,11 +56,16 @@ class RequestDetailScreen extends StatelessWidget {
       final actions = state.actionsFor(request);
       final cancelBlocked = isProvider ? null : state.whyNotCancellable(request);
       final providerName = state.providerOf(request)?.name ?? request.providerId.value;
+      final pending = state.pending[id];
       return Scaffold(
-        appBar: AppBar(title: Text(isProvider ? state.clientName(request) : providerName)),
+        appBar: AppBar(title: Text(isProvider ? state.clientName(request) : providerName), bottom: const SyncBar()),
         body: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            for (final rejection in state.rejectionsFor(id)) ...[
+              RejectionCard(rejection, showOpen: false),
+              const SizedBox(height: 12),
+            ],
             Row(
               children: [
                 Expanded(child: Text(request.service.label, style: theme.textTheme.headlineSmall)),
@@ -69,6 +77,15 @@ class RequestDetailScreen extends StatelessWidget {
             _Row(label: 'Poslat', value: formatDate(request.createdAt)),
             _Row(label: 'Revizije', value: '${request.revisions} od $maxRevisions'),
             _Row(label: 'Oznaka', value: request.id.value),
+            if (pending != null) ...[
+              const SizedBox(height: 12),
+              Align(alignment: Alignment.centerLeft, child: PendingChip(pending)),
+              const SizedBox(height: 4),
+              Text(
+                '${actionQueuedMessage(pending.action)} Napravljeno na telefonu ${dateTime(pending.recordedAt)}.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
             const SizedBox(height: 16),
             Text('Napomena', style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),

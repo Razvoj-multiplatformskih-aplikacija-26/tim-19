@@ -49,3 +49,76 @@ String actionDoneMessage(RequestAction action) => switch (action) {
   RequestAction.close => 'Zahtev je zatvoren kao završen.',
   RequestAction.reopen => 'Zahtev je vraćen u izradu.',
 };
+
+// Rad bez mreže (KT3). Poruka uvek razlikuje „nema veze sa serverom“ od „server je odbio“ i navodi razlog.
+
+/// Naziv akcije u rečenici („Server je odbio otkazivanje.“).
+String actionNoun(RequestAction action) => switch (action) {
+  RequestAction.cancel => 'otkazivanje',
+  RequestAction.complete => 'potvrdu isporuke',
+  RequestAction.revise => 'vraćanje na doradu',
+  RequestAction.accept => 'prihvatanje',
+  RequestAction.reject => 'odbijanje',
+  RequestAction.close => 'zatvaranje',
+  RequestAction.reopen => 'vraćanje u izradu',
+};
+
+/// Operacija je sačuvana na telefonu i čeka server.
+String actionQueuedMessage(RequestAction action) => switch (action) {
+  RequestAction.cancel => 'Otkazivanje je sačuvano na telefonu i šalje se serveru čim bude dostupan.',
+  _ => 'Izmena je sačuvana na telefonu i šalje se serveru čim bude dostupan.',
+};
+
+/// Zašto je server odbio operaciju iz reda, rečima korisnika.
+String rejectionReason(DomainError reason) => switch (reason) {
+  StaleRequest(current: RequestStatus.accepted) => 'Pružalac je u međuvremenu prihvatio zahtev.',
+  StaleRequest(current: RequestStatus.rejected) => 'Pružalac je u međuvremenu odbio zahtev.',
+  StaleRequest(current: RequestStatus.cancelled) => 'Zahtev je u međuvremenu otkazan.',
+  _ => domainErrorMessage(reason),
+};
+
+/// Naslov odbijanja: šta nije prošlo.
+String rejectionTitle(RequestAction action) => 'Server je odbio ${actionNoun(action)}';
+
+/// Stanje veze u zaglavlju.
+String connectionLabel(ServerConnection connection) => switch (connection) {
+  ServerConnection.online => 'Povezano sa serverom',
+  ServerConnection.offline => 'Nema veze sa serverom',
+  ServerConnection.unknown => 'Povezivanje…',
+};
+
+/// Zašto osvežavanje nije uspelo; poslednji podaci ostaju na ekranu.
+String refreshFailureMessage(RepositoryFailure failure) => switch (failure) {
+  RepositoryFailure.unreachable => 'Nema veze sa serverom. Prikazani su poslednji sačuvani podaci.',
+  RepositoryFailure.serverError => 'Server trenutno ne odgovara ispravno. Prikazani su poslednji sačuvani podaci.',
+  RepositoryFailure.sessionExpired => sessionExpiredMessage,
+};
+
+/// Oznaka operacije koja čeka slanje, sa razlogom poslednjeg neuspeha.
+String pendingLabel(PendingOperation operation) => switch (operation.lastFailure) {
+  null => 'Čeka slanje',
+  RepositoryFailure.unreachable => 'Čeka slanje · nema veze sa serverom',
+  RepositoryFailure.serverError => 'Čeka slanje · server ne odgovara ispravno',
+  RepositoryFailure.sessionExpired => 'Čeka slanje · prijavite se ponovo',
+};
+
+/// Kratko vreme za „Osveženo u 14:05“ (lokalno vreme uređaja).
+String clockTime(DateTime time) {
+  final local = time.toLocal();
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${two(local.hour)}:${two(local.minute)}';
+}
+
+/// Datum i vreme za odbijanje i čekanje („8. 12. u 14:05“).
+String dateTime(DateTime time) {
+  final local = time.toLocal();
+  return '${local.day}. ${local.month}. u ${clockTime(local)}';
+}
+
+/// Odjava sa neposlatim operacijama: koliko ih čeka.
+String pendingOnSignOutMessage(int count) =>
+    count == 1 ? '1 otkazivanje još nije poslato serveru.' : '$count otkazivanja još nisu poslata serveru.';
+
+/// Posle odjave sa neposlatim operacijama.
+String signedOutWithPendingMessage(int count) =>
+    'Odjavljeni ste. ${pendingOnSignOutMessage(count)} Biće poslato kada se ponovo prijavite.';

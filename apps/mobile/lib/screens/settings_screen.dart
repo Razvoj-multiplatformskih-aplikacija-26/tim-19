@@ -15,6 +15,31 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  /// Odjava sa neposlatim operacijama pita korisnika: one ostaju na telefonu i šalju se tek kada se isti
+  /// korisnik ponovo prijavi, nikad u ime drugog.
+  Future<void> _signOut() async {
+    final requests = context.read<RequestsBloc>().state;
+    final waiting = requests is RequestsLoaded ? requests.pending.length : 0;
+    if (waiting > 0) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Odjaviti se?'),
+          content: Text(
+            '${pendingOnSignOutMessage(waiting)} Ostaće na telefonu i biće poslato kada se ponovo prijavite '
+            'istim nalogom.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Ostani')),
+            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Odjavi se')),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    context.read<SessionBloc>().add(const SignOutRequested());
+  }
+
   @override
   Widget build(BuildContext context) {
     final deps = context.read<AppDependencies>();
@@ -33,7 +58,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             key: const Key('odjava'),
             leading: const Icon(Icons.logout),
             title: const Text('Odjavi se'),
-            onTap: () => context.read<SessionBloc>().add(const SignOutRequested()),
+            onTap: _signOut,
+          ),
+          const ListTile(
+            leading: Icon(Icons.offline_bolt_outlined),
+            title: Text('Rad bez mreže'),
+            subtitle: Text(
+              'Zahtevi su sačuvani na telefonu i vide se i bez mreže. Otkazivanje bez mreže čeka na telefonu i šalje '
+              'se samo čim se veza vrati. Odjava briše sačuvane podatke, osim operacija koje još nisu poslate.',
+            ),
           ),
           const Divider(),
           if (fake == null)
@@ -43,6 +76,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: Text('Grešku veze pokazuje zaustavljen server (docker compose stop server).'),
             )
           else ...[
+            SwitchListTile(
+              key: const Key('bez-mreze'),
+              secondary: const Icon(Icons.wifi_off),
+              title: const Text('Telefon bez mreže'),
+              subtitle: const Text('Svaki poziv porta ne uspeva dok je uključeno'),
+              value: fake.offline,
+              onChanged: (on) => setState(() => fake.offline = on),
+            ),
             SwitchListTile(
               secondary: const Icon(Icons.cloud_off_outlined),
               title: const Text('Sledeći zahtev vraća grešku'),

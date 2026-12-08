@@ -4,6 +4,7 @@ export 'src/catalog.dart';
 export 'src/errors.dart';
 export 'src/identifiers.dart';
 export 'src/model.dart';
+export 'src/offline.dart';
 export 'src/ports.dart';
 export 'src/request_status.dart';
 export 'src/result.dart';

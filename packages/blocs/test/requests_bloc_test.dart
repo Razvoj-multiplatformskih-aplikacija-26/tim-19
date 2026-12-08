@@ -1,14 +1,40 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:blocs/blocs.dart';
 import 'package:domain/domain.dart';
+import 'package:sync/sync.dart';
 import 'package:test/test.dart';
 
 import 'fakes.dart';
 
 void main() {
   late FakeRepository repo;
+  late MemoryRequestsStore store;
+  final feeds = <LocalFirstRequests>[];
 
-  RequestsBloc build() => RequestsBloc(requests: repo, providers: repo, user: anaUser);
+  LocalFirstRequests feedFor(User user) {
+    final feed = LocalFirstRequests(
+      store: store,
+      requests: repo,
+      providers: repo,
+      clients: repo,
+      user: user,
+      probeEvery: const Duration(hours: 1),
+    );
+    feeds.add(feed);
+    return feed;
+  }
+
+  RequestsBloc build([User user = anaUser]) => RequestsBloc(feed: feedFor(user), user: user);
+
+  Future<RequestsLoaded> loaded(RequestsBloc bloc) async {
+    bloc.add(const LoadRequests());
+    return await bloc.stream.firstWhere((s) => s is RequestsLoaded) as RequestsLoaded;
+  }
+
+  Future<RequestsLoaded> settled(RequestsBloc bloc) async {
+    await pumpEventQueue();
+    return bloc.state as RequestsLoaded;
+  }
 
   setUp(() {
     repo = FakeRepository(
@@ -18,155 +44,145 @@ void main() {
         request('r-3', RequestStatus.sent, client: boris),
       ],
     );
+    store = MemoryRequestsStore();
+  });
+
+  tearDown(() async {
+    for (final feed in feeds) {
+      await feed.dispose();
+    }
+    feeds.clear();
   });
 
   blocTest<RequestsBloc, RequestsState>(
-    'učitava samo zahteve prijavljenog klijenta, najnovije prve',
+    'iz lokalne baze: samo zahtevi prijavljenog klijenta, najnoviji prvi, sa vremenom osvežavanja',
     build: build,
     act: (bloc) => bloc.add(const LoadRequests()),
-    expect: () => [
-      const RequestsLoading(),
-      isA<RequestsLoaded>().having((s) => s.items.map((r) => r.id.value), 'ids', ['r-2', 'r-1']),
-    ],
+    wait: Duration.zero,
+    verify: (bloc) {
+      final state = bloc.state as RequestsLoaded;
+      expect(state.items.map((r) => r.id.value), ['r-2', 'r-1']);
+      expect(state.connection, ServerConnection.online);
+      expect(state.refreshedAt, isNotNull);
+    },
   );
 
   blocTest<RequestsBloc, RequestsState>(
-    'prazan prikaz kada klijent nema zahteve',
+    'prazna lista je prazno stanje, ne greška',
     setUp: () => repo.stored.clear(),
     build: build,
     act: (bloc) => bloc.add(const LoadRequests()),
-    expect: () => [const RequestsLoading(), const RequestsEmpty()],
+    wait: Duration.zero,
+    verify: (bloc) => expect((bloc.state as RequestsLoaded).items, isEmpty),
   );
 
   blocTest<RequestsBloc, RequestsState>(
-    'greška, pa „Pokušaj ponovo“ učitava podatke',
+    'prvo pokretanje bez mreže: greška sa razlogom, pa „Pokušaj ponovo“ učitava',
     setUp: () => repo.failNext = 1,
     build: build,
     act: (bloc) async {
       bloc.add(const LoadRequests());
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       bloc.add(const RetryLoad());
     },
-    expect: () => [const RequestsLoading(), isA<RequestsError>(), const RequestsLoading(), isA<RequestsLoaded>()],
+    wait: Duration.zero,
+    expect: () => [isA<RequestsError>(), const RequestsLoading(), isA<RequestsLoaded>(), isA<RequestsLoaded>()],
   );
 
-  blocTest<RequestsBloc, RequestsState>(
-    'otkazuje poslat zahtev i javlja uspeh',
-    build: build,
-    seed: () => RequestsLoaded(items: [repo.stored.first], providers: const {}),
-    act: (bloc) => bloc.add(const CancelRequest(RequestId('r-1'))),
-    expect: () => [
-      isA<RequestsLoaded>().having((s) => s.busyId, 'busyId', const RequestId('r-1')),
-      isA<RequestsLoaded>()
-          .having((s) => s.byId(const RequestId('r-1'))?.status, 'status', RequestStatus.cancelled)
-          .having((s) => s.notice, 'notice', isA<RequestActionDone>()),
-    ],
-    verify: (_) => expect(repo.stored.first.status, RequestStatus.cancelled),
-  );
+  test('osvežavanje bez mreže ostavlja poslednje podatke, uz razlog i stanje veze', () async {
+    final bloc = build();
+    await loaded(bloc);
+    repo.failNext = 1;
+    bloc.add(const LoadRequests());
+    final state = await settled(bloc);
+    expect(state.items, hasLength(2));
+    expect([state.connection, state.refreshFailure], [ServerConnection.offline, RepositoryFailure.unreachable]);
+    await bloc.close();
+  });
+
+  test('otkazivanje ide u red: odmah se vidi kao otkazano, uz oznaku da čeka slanje', () async {
+    final bloc = build();
+    await loaded(bloc);
+    repo.failNext = 1;
+    bloc.add(const CancelRequest(RequestId('r-1')));
+    final state = await settled(bloc);
+    expect(state.byId(const RequestId('r-1'))?.status, RequestStatus.cancelled);
+    expect(state.isPending(const RequestId('r-1')), isTrue);
+    expect(state.actionsFor(state.byId(const RequestId('r-1'))!), isEmpty);
+    expect(state.notice, const RequestActionQueued(RequestAction.cancel, RequestId('r-1')));
+    expect(repo.stored.first.status, RequestStatus.sent);
+    await bloc.close();
+  });
+
+  test('otkazivanje uz mrežu stiže na server i ne čeka više', () async {
+    final bloc = build();
+    await loaded(bloc);
+    bloc.add(const CancelRequest(RequestId('r-1')));
+    final state = await settled(bloc);
+    expect(repo.stored.first.status, RequestStatus.cancelled);
+    expect(state.isPending(const RequestId('r-1')), isFalse);
+    expect(state.byId(const RequestId('r-1'))?.status, RequestStatus.cancelled);
+    await bloc.close();
+  });
+
+  test('server odbije otkazivanje (pružalac je prihvatio): stanje sa servera i odbijanje sa razlogom', () async {
+    final bloc = build();
+    await loaded(bloc);
+    repo.stored[0] = repo.stored[0].copyWith(status: RequestStatus.accepted);
+    bloc.add(const CancelRequest(RequestId('r-1')));
+    var state = await settled(bloc);
+    expect(state.byId(const RequestId('r-1'))?.status, RequestStatus.accepted);
+    expect(state.rejections.single.reason, const StaleRequest(RequestStatus.accepted));
+    expect(state.rejectionsFor(const RequestId('r-1')), hasLength(1));
+    bloc.add(RejectionAcknowledged(state.rejections.single.key));
+    state = await settled(bloc);
+    expect(state.rejections, isEmpty);
+    await bloc.close();
+  });
 
   blocTest<RequestsBloc, RequestsState>(
-    'pravilo iz domena odbija otkazivanje prihvaćenog zahteva',
+    'pravilo iz domena odbija otkazivanje prihvaćenog zahteva, bez reda',
     build: build,
-    seed: () => RequestsLoaded(items: [repo.stored[1]], providers: const {}),
-    act: (bloc) => bloc.add(const CancelRequest(RequestId('r-2'))),
-    expect: () => [
-      isA<RequestsLoaded>().having(
-        (s) => s.notice,
-        'notice',
-        const RequestActionRejected(RequestAction.cancel, CancelNotAllowed(RequestStatus.accepted)),
-      ),
-    ],
-    verify: (_) => expect(repo.stored[1].status, RequestStatus.accepted),
-  );
-
-  blocTest<RequestsBloc, RequestsState>(
-    'prekid veze pri otkazivanju ostavlja listu i javlja grešku',
-    build: build,
-    seed: () => RequestsLoaded(items: [repo.stored.first], providers: const {}),
-    act: (bloc) {
-      repo.failNext = 1;
-      bloc.add(const CancelRequest(RequestId('r-1')));
+    act: (bloc) async {
+      await loaded(bloc);
+      bloc.add(const CancelRequest(RequestId('r-2')));
     },
-    expect: () => [
-      isA<RequestsLoaded>(),
-      isA<RequestsLoaded>()
-          .having((s) => s.notice, 'notice', isA<RequestActionFailed>())
-          .having((s) => s.isBusy, 'busy', false),
-    ],
-  );
-
-  blocTest<RequestsBloc, RequestsState>(
-    'zahtev koji je pružalac u međuvremenu prihvatio: razlog je StaleRequest',
-    build: build,
-    // Klijent vidi zahtev kao poslat, a u portu je već prihvaćen.
-    seed: () => RequestsLoaded(items: [repo.stored.first], providers: const {}),
-    act: (bloc) {
-      repo.stored[0] = repo.stored[0].copyWith(status: RequestStatus.accepted);
-      bloc.add(const CancelRequest(RequestId('r-1')));
-    },
-    skip: 1,
-    expect: () => [
-      isA<RequestsLoaded>().having(
-        (s) => s.notice,
-        'notice',
-        const RequestActionRejected(RequestAction.cancel, StaleRequest(RequestStatus.accepted)),
-      ),
-    ],
+    wait: Duration.zero,
     verify: (bloc) {
-      expect(repo.stored.first.status, RequestStatus.accepted);
-      // Posle odbijanja sa servera ekran vidi sveže stanje, bez dugmeta za otkazivanje.
       final state = bloc.state as RequestsLoaded;
-      expect(state.byId(const RequestId('r-1'))?.status, RequestStatus.accepted);
-      expect(state.canCancel(state.byId(const RequestId('r-1'))!), isFalse);
+      expect(state.notice, const RequestActionRejected(RequestAction.cancel, CancelNotAllowed(RequestStatus.accepted)));
+      expect(state.pending, isEmpty);
     },
-  );
-
-  blocTest<RequestsBloc, RequestsState>(
-    'tuđ zahtev ne može da se otkaže: NotAllowed iz AccessPolicy',
-    build: () => RequestsBloc(requests: repo, providers: repo, user: borisUser),
-    seed: () => RequestsLoaded(items: [repo.stored.first], providers: const {}),
-    act: (bloc) => bloc.add(const CancelRequest(RequestId('r-1'))),
-    expect: () => [
-      isA<RequestsLoaded>().having(
-        (s) => s.notice,
-        'notice',
-        const RequestActionRejected(RequestAction.cancel, NotAllowed()),
-      ),
-    ],
-    verify: (_) => expect(repo.stored.first.status, RequestStatus.sent),
   );
 
   group('pružalac u mobilnoj', () {
     const markoUser = User(id: UserId('p-marko'), name: 'Marko', role: Role.provider);
 
-    blocTest<RequestsBloc, RequestsState>(
-      'vidi zahteve upućene njemu i nudi mu samo prihvatanje i odbijanje poslatih',
-      setUp: () => repo = FakeRepository(requests: repo.stored, session: markoUser),
-      build: () => RequestsBloc(requests: repo, providers: repo, user: markoUser),
-      act: (bloc) => bloc.add(const LoadRequests()),
-      skip: 1,
-      verify: (bloc) {
-        final state = bloc.state as RequestsLoaded;
-        expect(state.items, hasLength(3));
-        expect(state.actionsFor(state.byId(const RequestId('r-1'))!), [RequestAction.accept, RequestAction.reject]);
-        expect(state.actionsFor(state.byId(const RequestId('r-2'))!), isEmpty);
-      },
-    );
+    test('vidi zahteve upućene njemu, imena klijenata i samo prihvatanje i odbijanje poslatih', () async {
+      repo = FakeRepository(requests: repo.stored, session: markoUser);
+      final bloc = build(markoUser);
+      final state = await loaded(bloc);
+      expect(state.items, hasLength(3));
+      expect(state.actionsFor(state.byId(const RequestId('r-1'))!), [RequestAction.accept, RequestAction.reject]);
+      expect(state.actionsFor(state.byId(const RequestId('r-2'))!), isEmpty);
+      expect(state.clientName(state.byId(const RequestId('r-3'))!), 'Boris');
+      await bloc.close();
+    });
 
-    blocTest<RequestsBloc, RequestsState>(
-      'prihvata poslat zahtev, pa ponovo učitava',
-      setUp: () => repo = FakeRepository(requests: repo.stored, session: markoUser),
-      build: () => RequestsBloc(requests: repo, providers: repo, user: markoUser),
-      act: (bloc) async {
-        bloc.add(const LoadRequests());
-        await Future<void>.delayed(Duration.zero);
-        bloc.add(const RequestActionRequested(RequestAction.accept, RequestId('r-1')));
-      },
-      verify: (bloc) {
-        final state = bloc.state as RequestsLoaded;
-        expect(state.byId(const RequestId('r-1'))?.status, RequestStatus.accepted);
-        expect(state.notice, isA<RequestActionDone>());
-      },
-    );
+    test('prihvatanje radi samo uz mrežu: uspeh u bazi, bez mreže obaveštenje o grešci', () async {
+      repo = FakeRepository(requests: repo.stored, session: markoUser);
+      final bloc = build(markoUser);
+      await loaded(bloc);
+      bloc.add(const RequestActionRequested(RequestAction.accept, RequestId('r-1')));
+      var state = await settled(bloc);
+      expect(state.byId(const RequestId('r-1'))?.status, RequestStatus.accepted);
+      expect(state.notice, isA<RequestActionDone>());
+      repo.failNext = 1;
+      bloc.add(const RequestActionRequested(RequestAction.accept, RequestId('r-3')));
+      state = await settled(bloc);
+      expect(state.notice, isA<RequestActionFailed>());
+      expect([state.isBusy, state.connection], [false, ServerConnection.offline]);
+      await bloc.close();
+    });
   });
 }

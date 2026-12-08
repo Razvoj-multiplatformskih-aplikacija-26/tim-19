@@ -1,0 +1,16 @@
+name: sync
+description: SoundConnect rad bez mreže, lokalna baza kao izvor podataka, trajni red operacija sa ključem i ponavljanjem, prijava bez mreže; čist Dart, iza portova iz domena.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.13.0
+resolution: workspace
+
+dependencies:
+  clock: 1.1.3
+  domain:
+    path: ../domain
+
+dev_dependencies:
+  test: 1.31.1
