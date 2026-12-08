@@ -60,6 +60,7 @@ class _SoundConnectAppState extends State<SoundConnectApp> {
               user: user,
               dependencies: widget.dependencies,
               messenger: _messenger,
+              router: _router,
               child: child!,
             );
           },
@@ -78,12 +79,14 @@ class _SignedInScope extends StatefulWidget {
     required this.user,
     required this.dependencies,
     required this.messenger,
+    required this.router,
     required this.child,
   });
 
   final User user;
   final AppDependencies dependencies;
   final GlobalKey<ScaffoldMessengerState> messenger;
+  final GoRouter router;
   final Widget child;
 
   @override
@@ -93,19 +96,29 @@ class _SignedInScope extends StatefulWidget {
 class _SignedInScopeState extends State<_SignedInScope> with WidgetsBindingObserver {
   late final LocalFirstRequests _feed = widget.dependencies.feedFor(widget.user);
   late final StreamSubscription<RejectedOperation> _rejections;
+  late final StreamSubscription<String> _opened;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // Odbijanje se javlja na bilo kom ekranu; kartica na listi i detalju ostaje i posle gašenja.
+    // Sistemsko obaveštenje (plugin) javlja i kada je aplikacija u pozadini; bez dozvole ili na Windows-u
+    // ostaju kartica i poruka.
     _rejections = _feed.rejections.listen((rejection) {
+      final title = rejectionTitle(rejection.action);
+      final reason = rejectionReason(rejection.reason);
       widget.messenger.currentState
         ?..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('${rejectionTitle(rejection.action)}. ${rejectionReason(rejection.reason)}')),
-        );
+        ..showSnackBar(SnackBar(content: Text('$title. $reason')));
+      unawaited(
+        widget.dependencies.notifications.show(
+          DeviceNotice(id: rejection.key, title: title, body: reason, requestId: rejection.requestId.value),
+        ),
+      );
     });
+    // Dodir na obaveštenje (iz Kotlina) otvara zahtev.
+    _opened = widget.dependencies.notifications.openedRequests.listen((id) => widget.router.go('/zahtevi/$id'));
   }
 
   @override
@@ -118,6 +131,7 @@ class _SignedInScopeState extends State<_SignedInScope> with WidgetsBindingObser
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_rejections.cancel());
+    unawaited(_opened.cancel());
     unawaited(_feed.dispose());
     super.dispose();
   }

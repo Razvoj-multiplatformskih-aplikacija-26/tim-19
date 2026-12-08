@@ -6,12 +6,19 @@ import 'package:mobile/dependencies.dart';
 import 'package:sync/sync.dart';
 import 'package:ui/ui.dart';
 
+import 'fake_notifications.dart';
+
 const latency = Duration(milliseconds: 50);
 
-Future<AppDependencies> start(WidgetTester tester, String location, {MemoryRequestsStore? store}) async {
+Future<AppDependencies> start(
+  WidgetTester tester,
+  String location, {
+  MemoryRequestsStore? store,
+  DeviceNotifications notifications = const NoDeviceNotifications(),
+}) async {
   await tester.binding.setSurfaceSize(const Size(420, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
-  final deps = AppDependencies.fake(latency: latency, store: store);
+  final deps = AppDependencies.fake(latency: latency, store: store, notifications: notifications);
   await tester.pumpWidget(SoundConnectApp(dependencies: deps, initialLocation: location));
   await tester.pumpAndSettle();
   return deps;
@@ -63,7 +70,8 @@ void main() {
   testWidgets('sukob: pružalac je prihvatio dok je telefon bio bez mreže; odbijanje se vidi, stanje se vraća', (
     tester,
   ) async {
-    final deps = await start(tester, '/zahtevi/r-1');
+    final notifications = FakeNotifications()..availability = NotificationAvailability.available;
+    final deps = await start(tester, '/zahtevi/r-1', notifications: notifications);
     deps.fake!.offline = true;
     await cancelOnDetail(tester);
     deps.fake!
@@ -74,6 +82,9 @@ void main() {
     expect(find.text('Pružalac je u međuvremenu prihvatio zahtev.'), findsOneWidget);
     expect(find.text('Prihvaćen'), findsOneWidget);
     expect(find.byKey(const Key('ceka-slanje')), findsNothing);
+    expect(notifications.shown.single.title, 'Server je odbio otkazivanje');
+    expect(notifications.shown.single.body, 'Pružalac je u međuvremenu prihvatio zahtev.');
+    expect(notifications.shown.single.requestId, 'r-1');
 
     await tester.tap(find.text('Razumem'));
     await tester.pumpAndSettle();
@@ -110,5 +121,28 @@ void main() {
     expect(find.text('Odjaviti se?'), findsNothing);
     expect((deps.store as MemoryRequestsStore).pendingOperations, hasLength(1));
     await tester.pumpWidget(const SizedBox());
+  });
+  group('obaveštenja (port plugina)', () {
+    testWidgets('na platformi bez implementacije podešavanja kažu da nisu dostupna', (tester) async {
+      await start(tester, '/podesavanja');
+      expect(find.textContaining('Obaveštenja nisu dostupna na ovom uređaju.'), findsOneWidget);
+      expect(find.text('Uključi'), findsNothing);
+    });
+
+    testWidgets('bez dozvole: „Uključi“ traži dozvolu, pa se vidi ime kanala iz nativnog koda', (tester) async {
+      await start(tester, '/podesavanja', notifications: FakeNotifications());
+      expect(find.textContaining('Obaveštenja su isključena.'), findsOneWidget);
+      await tester.tap(find.text('Uključi'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kanal „Odbijene operacije“'), findsOneWidget);
+    });
+
+    testWidgets('dodir na obaveštenje otvara zahtev', (tester) async {
+      final notifications = FakeNotifications();
+      await start(tester, '/zahtevi', notifications: notifications);
+      notifications.opened.add('r-3');
+      await tester.pumpAndSettle();
+      expect(find.text('Zahtev može da se otkaže samo dok ga pružalac nije prihvatio.'), findsOneWidget);
+    });
   });
 }

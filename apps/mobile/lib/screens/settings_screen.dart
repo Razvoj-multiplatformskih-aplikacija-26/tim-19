@@ -68,6 +68,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'se samo čim se veza vrati. Odjava briše sačuvane podatke, osim operacija koje još nisu poslate.',
             ),
           ),
+          const _NotificationsTile(),
           const Divider(),
           if (fake == null)
             const ListTile(
@@ -117,4 +118,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+}
+
+/// Sistemska obaveštenja o odbijenim operacijama (sopstveni plugin). Stanje i ime kanala daje nativni kôd;
+/// dozvola se traži tek kada korisnik dodirne „Uključi“. Na Windows-u kaže da nisu dostupna.
+class _NotificationsTile extends StatefulWidget {
+  const _NotificationsTile();
+
+  @override
+  State<_NotificationsTile> createState() => _NotificationsTileState();
+}
+
+class _NotificationsTileState extends State<_NotificationsTile> {
+  late Future<NotificationStatus> _status = context.read<AppDependencies>().notifications.status();
+
+  void _enable() {
+    final request = context.read<AppDependencies>().notifications.requestPermission();
+    setState(() {
+      _status = request;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<NotificationStatus>(
+    future: _status,
+    builder: (context, snapshot) {
+      final status = snapshot.data;
+      return ListTile(
+        key: const Key('obavestenja'),
+        leading: Icon(
+          status?.availability == NotificationAvailability.available
+              ? Icons.notifications_active_outlined
+              : Icons.notifications_off_outlined,
+        ),
+        title: const Text('Obaveštenja o odbijanju'),
+        subtitle: Text(status == null ? 'Proveravam…' : notificationStatusMessage(status)),
+        trailing: status?.availability == NotificationAvailability.denied
+            ? TextButton(onPressed: _enable, child: const Text('Uključi'))
+            : null,
+      );
+    },
+  );
 }

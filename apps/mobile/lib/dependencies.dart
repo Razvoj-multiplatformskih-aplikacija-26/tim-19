@@ -17,13 +17,19 @@ final class AppDependencies {
     required this.providers,
     required this.clients,
     required this.store,
+    this.notifications = const NoDeviceNotifications(),
     this.fake,
     this.fakeSessions,
   });
 
   /// Server, preko zajedničkog `api_client`-a; token u bezbednom skladištu platforme ([tokens]). Zahtevi i
   /// prijava idu kroz lokalnu bazu ([store], SQLite), pa aplikacija radi i bez mreže.
-  factory AppDependencies.server({required Uri baseUri, required TokenStore tokens, LocalRequestsStore? store}) {
+  factory AppDependencies.server({
+    required Uri baseUri,
+    required TokenStore tokens,
+    LocalRequestsStore? store,
+    DeviceNotifications notifications = const NoDeviceNotifications(),
+  }) {
     final api = ApiClient(baseUri: baseUri, tokens: tokens);
     final local = store ?? DriftRequestsStore(LocalDatabase.onDevice());
     return AppDependencies(
@@ -32,6 +38,7 @@ final class AppDependencies {
       providers: HttpProvidersRepository(api),
       clients: HttpClientsRepository(api),
       store: local,
+      notifications: notifications,
     );
   }
 
@@ -40,6 +47,7 @@ final class AppDependencies {
     Duration latency = const Duration(milliseconds: 700),
     User? signedIn = meUser,
     LocalRequestsStore? store,
+    DeviceNotifications notifications = const NoDeviceNotifications(),
   }) {
     final backend = InMemoryBackend(latency: latency);
     final sessions = FakeSessions(backend, signedIn: signedIn);
@@ -50,6 +58,7 @@ final class AppDependencies {
       providers: backend,
       clients: backend,
       store: local,
+      notifications: notifications,
       fake: backend,
       fakeSessions: sessions,
     );
@@ -62,6 +71,9 @@ final class AppDependencies {
 
   /// Lokalna baza: izvor podataka za ekrane zahteva i trajni red operacija.
   final LocalRequestsStore store;
+
+  /// Sistemska obaveštenja: sopstveni plugin na Android-u, bez implementacije na Windows-u.
+  final DeviceNotifications notifications;
 
   /// Prekidači za demo grešaka; `null` kada port nije lažan.
   final InMemoryBackend? fake;

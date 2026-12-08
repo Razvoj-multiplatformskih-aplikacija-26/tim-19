@@ -2568,7 +2568,14 @@ class $$SavedUsersTableTableManager
             required String name,
             required String role,
           }) => SavedUsersCompanion.insert(slot: slot, id: id, name: name, role: role),
-          withReferenceMapper: (p0) => p0.map((e) => (e.readTable(table), BaseReferences(db, table, e))).toList(),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SavedUsersTable, SavedUser>(table),
+                  BaseReferences<_$LocalDatabase, $SavedUsersTable, SavedUser>(db, table, e),
+                ),
+              )
+              .toList(),
           prefetchHooksCallback: null,
         ),
       );
@@ -2780,7 +2787,14 @@ class $$CachedRequestsTableTableManager
                 createdAt: createdAt,
                 rowid: rowid,
               ),
-          withReferenceMapper: (p0) => p0.map((e) => (e.readTable(table), BaseReferences(db, table, e))).toList(),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CachedRequestsTable, CachedRequest>(table),
+                  BaseReferences<_$LocalDatabase, $CachedRequestsTable, CachedRequest>(db, table, e),
+                ),
+              )
+              .toList(),
           prefetchHooksCallback: null,
         ),
       );
@@ -2991,7 +3005,14 @@ class $$CachedProvidersTableTableManager
                 bio: bio,
                 rowid: rowid,
               ),
-          withReferenceMapper: (p0) => p0.map((e) => (e.readTable(table), BaseReferences(db, table, e))).toList(),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CachedProvidersTable, CachedProvider>(table),
+                  BaseReferences<_$LocalDatabase, $CachedProvidersTable, CachedProvider>(db, table, e),
+                ),
+              )
+              .toList(),
           prefetchHooksCallback: null,
         ),
       );
@@ -3107,7 +3128,14 @@ class $$CachedClientsTableTableManager
             required String name,
             Value<int> rowid = const Value.absent(),
           }) => CachedClientsCompanion.insert(userId: userId, id: id, name: name, rowid: rowid),
-          withReferenceMapper: (p0) => p0.map((e) => (e.readTable(table), BaseReferences(db, table, e))).toList(),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CachedClientsTable, CachedClient>(table),
+                  BaseReferences<_$LocalDatabase, $CachedClientsTable, CachedClient>(db, table, e),
+                ),
+              )
+              .toList(),
           prefetchHooksCallback: null,
         ),
       );
@@ -3215,7 +3243,14 @@ class $$RefreshesTableTableManager
             required DateTime refreshedAt,
             Value<int> rowid = const Value.absent(),
           }) => RefreshesCompanion.insert(userId: userId, refreshedAt: refreshedAt, rowid: rowid),
-          withReferenceMapper: (p0) => p0.map((e) => (e.readTable(table), BaseReferences(db, table, e))).toList(),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RefreshesTable, RefreshRow>(table),
+                  BaseReferences<_$LocalDatabase, $RefreshesTable, RefreshRow>(db, table, e),
+                ),
+              )
+              .toList(),
           prefetchHooksCallback: null,
         ),
       );
@@ -3431,7 +3466,14 @@ class $$PendingOperationsTableTableManager
                 lastFailure: lastFailure,
                 rowid: rowid,
               ),
-          withReferenceMapper: (p0) => p0.map((e) => (e.readTable(table), BaseReferences(db, table, e))).toList(),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PendingOperationsTable, PendingOperationRow>(table),
+                  BaseReferences<_$LocalDatabase, $PendingOperationsTable, PendingOperationRow>(db, table, e),
+                ),
+              )
+              .toList(),
           prefetchHooksCallback: null,
         ),
       );
@@ -3619,7 +3661,14 @@ class $$RejectedOperationsTableTableManager
                 rejectedAt: rejectedAt,
                 rowid: rowid,
               ),
-          withReferenceMapper: (p0) => p0.map((e) => (e.readTable(table), BaseReferences(db, table, e))).toList(),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RejectedOperationsTable, RejectedOperationRow>(table),
+                  BaseReferences<_$LocalDatabase, $RejectedOperationsTable, RejectedOperationRow>(db, table, e),
+                ),
+              )
+              .toList(),
           prefetchHooksCallback: null,
         ),
       );

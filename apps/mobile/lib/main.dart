@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:notifications/notifications.dart';
 
 import 'app.dart';
 import 'data/secure_token_store.dart';
@@ -10,8 +11,13 @@ import 'server_address.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   const fake = bool.fromEnvironment('LAZNI_PODACI');
+  final notifications = PluginDeviceNotifications.forPlatform();
   final dependencies = fake
-      ? AppDependencies.fake(signedIn: null)
-      : AppDependencies.server(baseUri: serverAddress(), tokens: const SecureTokenStore());
+      ? AppDependencies.fake(signedIn: null, notifications: notifications)
+      : AppDependencies.server(
+          baseUri: serverAddress(),
+          tokens: const SecureTokenStore(),
+          notifications: notifications,
+        );
   runApp(SoundConnectApp(dependencies: dependencies));
 }

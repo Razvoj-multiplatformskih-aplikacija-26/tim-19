@@ -122,3 +122,14 @@ String pendingOnSignOutMessage(int count) =>
 /// Posle odjave sa neposlatim operacijama.
 String signedOutWithPendingMessage(int count) =>
     'Odjavljeni ste. ${pendingOnSignOutMessage(count)} Biće poslato kada se ponovo prijavite.';
+
+/// Stanje sistemskih obaveštenja u podešavanjima. Ime kanala daje nativni kôd (plugin).
+String notificationStatusMessage(NotificationStatus status) => switch (status.availability) {
+  NotificationAvailability.available =>
+    'Uključena. Kada server odbije otkazivanje, telefon prikazuje obaveštenje (kanal „${status.channelName}“).',
+  NotificationAvailability.denied =>
+    'Obaveštenja su isključena. Odbijanja se i dalje vide u aplikaciji; uključuju se ovde ili u podešavanjima '
+        'telefona.',
+  NotificationAvailability.unsupported =>
+    'Obaveštenja nisu dostupna na ovom uređaju. Odbijanja se i dalje vide u aplikaciji.',
+};

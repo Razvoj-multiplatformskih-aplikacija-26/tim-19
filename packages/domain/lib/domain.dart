@@ -1,6 +1,7 @@
 export 'src/access_policy.dart';
 export 'src/actions.dart';
 export 'src/catalog.dart';
+export 'src/device_notifications.dart';
 export 'src/errors.dart';
 export 'src/identifiers.dart';
 export 'src/model.dart';
