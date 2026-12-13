@@ -113,10 +113,6 @@ String dateTime(DateTime time) {
 /// Odjava sa neposlatim operacijama: koliko ih čeka.
 String pendingOnSignOutMessage(int count) => 'Izmene koje još nisu poslate serveru: $count.';
 
-/// Posle odjave sa neposlatim operacijama.
-String signedOutWithPendingMessage(int count) =>
-    'Odjavljeni ste. ${pendingOnSignOutMessage(count)} Biće poslate kada se ponovo prijavite.';
-
 /// Stanje sistemskih obaveštenja u podešavanjima. Ime kanala daje nativni kôd (plugin).
 String notificationStatusMessage(NotificationStatus status) => switch (status.availability) {
   NotificationAvailability.available =>

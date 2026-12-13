@@ -103,7 +103,7 @@ Backoffice nije izabran: moderatori rade iz kancelarije uz stalnu vezu, a njihov
 | Čije vreme važi | redosled dolaska na server; vreme sa uređaja se samo prikazuje | vreme uređaja: pomeranjem sata klijent bi pretekao pružaoca |
 | Sukob | prva izmena koja stigne važi; ista namera (dva otkazivanja) je uspeh | poslednja važi: poništila bi prihvatanje i zauzeto mesto |
 | Istek prijave | briše se isto što i pri odjavi (zahtevi, imena, vreme osvežavanja); red staje, a neposlate izmene ostaju i šalju se kada se isti korisnik ponovo prijavi; aplikacija kaže „Prijava je istekla“ i vodi na prijavu | brisanje reda: korisnik bi izgubio izmenu bez znanja |
-| Odjava sa neposlatim izmenama | pita pre odjave: „Izmene koje još nisu poslate serveru: 1.“, sa „Ostani“ i „Odjavi se“; posle odjave kaže da će biti poslate pri sledećoj prijavi | slanje pre odjave: bez mreže nije moguće; tiho brisanje: zabranjeno |
+| Odjava sa neposlatim izmenama | pita pre odjave: „Izmene koje još nisu poslate serveru: 1. Ostaće na telefonu i biće poslate kada se ponovo prijavite istim nalogom.“, sa „Ostani“ i „Odjavi se“ | slanje pre odjave: bez mreže nije moguće; tiho brisanje: zabranjeno |
 | Drugi uređaj | ista mobilna aplikacija kao Windows program (pružalac) | drugi emulator: teže na jednom računaru |
 | Plugin | sistemsko obaveštenje o odbijenoj operaciji (Android, Kotlin, Pigeon), bez paketa sa pub.dev-a | samo poruka u aplikaciji: korisnik ne sazna kada nije u njoj |
 

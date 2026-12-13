@@ -26,7 +26,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (context) => AlertDialog(
           title: const Text('Odjaviti se?'),
           content: Text(
-            '${pendingOnSignOutMessage(waiting)} Ostaće na telefonu i biće poslato kada se ponovo prijavite '
+            '${pendingOnSignOutMessage(waiting)} Ostaće na telefonu i biće poslate kada se ponovo prijavite '
             'istim nalogom.',
           ),
           actions: [
@@ -64,8 +64,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: Icon(Icons.offline_bolt_outlined),
             title: Text('Rad bez mreže'),
             subtitle: Text(
-              'Zahtevi su sačuvani na telefonu i vide se i bez mreže. Otkazivanje bez mreže čeka na telefonu i šalje '
-              'se samo čim se veza vrati. Odjava briše sačuvane podatke, osim operacija koje još nisu poslate.',
+              'Zahtevi su sačuvani na telefonu i vide se i bez mreže. Izmene bez mreže (otkazivanje, prihvatanje, '
+              'odbijanje) čekaju na telefonu i šalju se same čim se veza vrati. Odjava briše sačuvane podatke, osim operacija koje još nisu poslate.',
             ),
           ),
           const _NotificationsTile(),
