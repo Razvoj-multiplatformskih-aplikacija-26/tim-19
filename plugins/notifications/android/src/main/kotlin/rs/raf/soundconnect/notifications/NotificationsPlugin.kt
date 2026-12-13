@@ -16,32 +16,24 @@ import io.flutter.plugin.common.PluginRegistry
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /**
- * Sistemska obaveštenja za SoundConnect: kanal, dozvola POST_NOTIFICATIONS (Android 13+), prikaz i dodir.
- * Dart ga zove kroz [NotificationsHostApi] (Pigeon); dodir na obaveštenje javlja Dartu kroz
- * [NotificationsFlutterApi]. Bez biblioteke sa pub.dev-a: samo Android API.
+ * Sistemska obaveštenja za SoundConnect: kanal, dozvola POST_NOTIFICATIONS (Android 13+) i prikaz.
+ * Dart ga zove kroz [NotificationsHostApi] (Pigeon). Bez biblioteke sa pub.dev-a: samo Android API.
  */
 class NotificationsPlugin :
     FlutterPlugin,
     ActivityAware,
     NotificationsHostApi,
-    PluginRegistry.RequestPermissionsResultListener,
-    PluginRegistry.NewIntentListener {
+    PluginRegistry.RequestPermissionsResultListener {
 
     private lateinit var context: Context
-    private lateinit var flutterApi: NotificationsFlutterApi
     private var activity: ActivityPluginBinding? = null
     private var pendingPermission: Continuation<NativeStatus>? = null
-    private var launchRequest: String? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
         NotificationsHostApi.setUp(binding.binaryMessenger, this)
-        flutterApi = NotificationsFlutterApi(binding.binaryMessenger)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -86,15 +78,13 @@ class NotificationsPlugin :
             .setContentText(notice.body)
             .setStyle(Notification.BigTextStyle().bigText(notice.body))
             .setAutoCancel(true)
-            .setContentIntent(openApp(notice))
+            .setContentIntent(openApp(notice.id))
             .build()
         manager.notify(notice.id.hashCode(), notification)
         return true
     }
 
-    override fun takeLaunchRequest(): String? = launchRequest.also { launchRequest = null }
-
-    // --- Dozvola i dodir ---
+    // --- Dozvola ---
 
     override fun onRequestPermissionsResult(
         requestCode: Int,
@@ -107,26 +97,13 @@ class NotificationsPlugin :
         return true
     }
 
-    /** Dodir dok aplikacija radi: Kotlin javlja Dartu, ekran otvara zahtev. */
-    override fun onNewIntent(intent: Intent): Boolean {
-        val requestId = intent.getStringExtra(EXTRA_REQUEST) ?: return false
-        CoroutineScope(Dispatchers.Main).launch {
-            runCatching { flutterApi.noticeOpened(requestId) }
-        }
-        return true
-    }
-
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding
         binding.addRequestPermissionsResultListener(this)
-        binding.addOnNewIntentListener(this)
-        // Dodir dok je aplikacija bila ugašena: Dart ga preuzima kada bude spreman.
-        launchRequest = binding.activity.intent?.getStringExtra(EXTRA_REQUEST)
     }
 
     override fun onDetachedFromActivity() {
         activity?.removeRequestPermissionsResultListener(this)
-        activity?.removeOnNewIntentListener(this)
         activity = null
     }
 
@@ -140,13 +117,13 @@ class NotificationsPlugin :
         return granted && context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
     }
 
-    private fun openApp(notice: NativeNotice): PendingIntent? {
+    /** Dodir na obaveštenje otvara aplikaciju; odbijanje je na ekranu zahteva. */
+    private fun openApp(id: String): PendingIntent? {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
         launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        notice.requestId?.let { launch.putExtra(EXTRA_REQUEST, it) }
         return PendingIntent.getActivity(
             context,
-            notice.id.hashCode(),
+            id.hashCode(),
             launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -156,7 +133,6 @@ class NotificationsPlugin :
         const val CHANNEL_ID = "odbijene_operacije"
         const val CHANNEL_NAME = "Odbijene operacije"
         const val CHANNEL_DESCRIPTION = "Kada server odbije operaciju napravljenu bez mreže"
-        const val EXTRA_REQUEST = "rs.raf.soundconnect.notifications.REQUEST"
         const val PERMISSION_REQUEST = 4207
     }
 }

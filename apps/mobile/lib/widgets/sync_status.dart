@@ -69,7 +69,7 @@ class PendingChip extends StatelessWidget {
   Widget build(BuildContext context) => Chip(
     key: const Key('ceka-slanje'),
     avatar: const Icon(Icons.schedule_send_outlined, size: 16),
-    label: Text(pendingLabel(operation)),
+    label: const Text(pendingLabel),
     visualDensity: VisualDensity.compact,
   );
 }

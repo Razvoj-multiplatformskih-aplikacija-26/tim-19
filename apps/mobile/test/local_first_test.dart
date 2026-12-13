@@ -1,43 +1,44 @@
 import 'package:domain/domain.dart';
-import 'package:sync/sync.dart';
-import 'package:test/test.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/data/local/local_database.dart';
+import 'package:mobile/data/local_first_requests.dart';
+import 'package:mobile/data/local_first_sessions.dart';
 
-import 'fakes.dart';
+import 'local_first_fakes.dart';
 
+/// Red, ključ, sukob i prijava bez mreže nad pravom lokalnom bazom (SQLite u memoriji).
 void main() {
+  late LocalDatabase database;
   late FakeServer server;
-  late MemoryRequestsStore store;
-  late DateTime now;
   late List<LocalFirstRequests> feeds;
   var keys = 0;
 
   LocalFirstRequests feedFor(User user) {
     final feed = LocalFirstRequests(
-      store: store,
+      database: database,
       requests: server,
       providers: server,
       user: user,
-      now: () => now,
       newKey: () => 'k-${++keys}',
-      probeEvery: const Duration(hours: 1),
     );
     feeds.add(feed);
     return feed;
   }
 
-  /// Poslednje što je ekran dobio iz toka.
-  Future<RequestsSnapshot> latest(LocalFirstRequests feed) async {
-    await pumpEventQueue();
-    return feed.watch().first.then((_) async {
-      await pumpEventQueue();
-      return feed.watch().firstWhere((_) => true);
-    });
-  }
+  Future<RequestsSnapshot> latest(LocalFirstRequests feed) => feed.watch().first;
+
+  Future<List<String>> queued(User user) async => [
+    for (final p in await database.select(database.pendingOperations).get())
+      if (p.userId == user.id.value) p.key,
+  ];
+
+  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
 
   setUp(() {
+    database = LocalDatabase(NativeDatabase.memory());
     server = FakeServer([request('r-1'), request('r-2'), request('r-9', client: 'c-mila')]);
-    store = MemoryRequestsStore();
-    now = createdAt;
     feeds = [];
     keys = 0;
   });
@@ -46,30 +47,25 @@ void main() {
     for (final feed in feeds) {
       await feed.dispose();
     }
+    await database.close();
   });
 
   group('lokalna baza je izvor podataka', () {
     test('osvežavanje upisuje odgovor servera u bazu, a ekran ga dobija iz toka', () async {
       final feed = feedFor(sava);
-      final seen = <RequestsSnapshot>[];
-      final subscription = feed.watch().listen(seen.add);
+      expect((await latest(feed)).hasData, isFalse);
       await feed.refresh();
-      await pumpEventQueue();
-      await subscription.cancel();
-      expect(seen.first.hasData, isFalse);
-      final last = seen.last;
+      final last = await latest(feed);
       expect(last.requests.map((r) => r.id.value), ['r-1', 'r-2']);
-      expect([last.refreshedAt, last.connection, last.refreshFailure], [now, ServerConnection.online, null]);
+      expect([last.refreshedAt, last.connection, last.refreshFailure], [isNotNull, ServerConnection.online, null]);
       expect(last.providers.keys, [markoProfile.id]);
-      expect(store.snapshotOf(sava.id).requests, hasLength(2));
     });
 
     test('kada osvežavanje ne uspe, poslednji podaci ostaju, uz razlog', () async {
       final feed = feedFor(sava);
       await feed.refresh();
-      final refreshedAt = now;
+      final refreshedAt = (await latest(feed)).refreshedAt;
       server.online = false;
-      now = now.add(const Duration(minutes: 5));
       await feed.refresh();
       final last = await latest(feed);
       expect(last.requests, hasLength(2));
@@ -86,15 +82,13 @@ void main() {
       await feed.refresh();
       server.online = false;
       await feed.enqueue(RequestAction.cancel, request('r-1'));
-      await pumpEventQueue();
-      var last = await latest(feed);
-      expect(last.pendingFor(const RequestId('r-1'))?.key, 'k-1');
+      await feed.send();
+      expect((await latest(feed)).pendingFor(const RequestId('r-1'))?.key, 'k-1');
       expect(server.statusOf('r-1'), RequestStatus.sent);
 
       server.online = true;
-      now = now.add(const Duration(seconds: 3));
-      await feed.flush();
-      last = await latest(feed);
+      await feed.refresh();
+      final last = await latest(feed);
       expect(last.pending, isEmpty);
       expect(server.statusOf('r-1'), RequestStatus.cancelled);
       expect(server.effects, 1);
@@ -107,61 +101,39 @@ void main() {
       await feed.refresh();
       server.loseNextAnswer = true;
       await feed.enqueue(RequestAction.cancel, request('r-1'));
-      await pumpEventQueue();
-      expect((await store.pending(sava.id)).single.attempts, 1);
-      now = now.add(const Duration(seconds: 3));
-      await feed.flush();
+      await feed.send();
+      expect(await queued(sava), ['k-1']);
+      await feed.send();
       expect(server.keys, ['k-1', 'k-1']);
       expect(server.effects, 1);
-      expect(await store.pending(sava.id), isEmpty);
-    });
-
-    test('pravilo ponavljanja: posle neuspeha sledeći pokušaj za 2 s, pa 4 s; ranije se ne šalje', () async {
-      final feed = feedFor(sava);
-      server.online = false;
-      await feed.enqueue(RequestAction.cancel, request('r-1'));
-      await pumpEventQueue();
-      var waiting = (await store.pending(sava.id)).single;
-      expect(
-        [waiting.attempts, waiting.nextAttemptAt, waiting.lastFailure],
-        [1, now.add(const Duration(seconds: 2)), RepositoryFailure.unreachable],
-      );
-      await feed.flush();
-      expect((await store.pending(sava.id)).single.attempts, 1, reason: 'vreme za pokušaj još nije došlo');
-      now = now.add(const Duration(seconds: 2));
-      await feed.flush();
-      waiting = (await store.pending(sava.id)).single;
-      expect([waiting.attempts, waiting.nextAttemptAt], [2, now.add(const Duration(seconds: 4))]);
+      expect(await queued(sava), isEmpty);
     });
 
     test('red preživi gašenje: nova instanca aplikacije šalje ono što je ostalo u bazi', () async {
       final before = feedFor(sava);
       server.online = false;
       await before.enqueue(RequestAction.cancel, request('r-2'));
-      await pumpEventQueue();
+      await before.send();
       await before.dispose();
 
       server.online = true;
-      now = now.add(const Duration(minutes: 1));
       final after = feedFor(sava);
       await after.refresh();
-      await pumpEventQueue();
       expect(server.statusOf('r-2'), RequestStatus.cancelled);
-      expect(await store.pending(sava.id), isEmpty);
+      expect(await queued(sava), isEmpty);
     });
 
     test('istekla prijava: red staje i čeka prijavu istog korisnika, ne briše se', () async {
       final feed = feedFor(sava);
       server.expired = true;
       await feed.enqueue(RequestAction.cancel, request('r-1'));
-      await pumpEventQueue();
-      expect(await store.pending(sava.id), hasLength(1));
+      await feed.send();
+      expect(await queued(sava), ['k-1']);
       server.expired = false;
-      now = now.add(const Duration(minutes: 10));
-      await feed.flush();
+      await feed.send();
       expect(server.statusOf('r-1'), RequestStatus.sent, reason: 'ne šalje dok se korisnik ne prijavi');
       feed.resume();
-      await pumpEventQueue();
+      await feed.send();
       expect(server.statusOf('r-1'), RequestStatus.cancelled);
     });
 
@@ -169,7 +141,7 @@ void main() {
       server.online = false;
       final savas = feedFor(sava);
       await savas.enqueue(RequestAction.cancel, request('r-1'));
-      await pumpEventQueue();
+      await savas.send();
       await savas.dispose();
 
       server
@@ -177,10 +149,9 @@ void main() {
         ..session = mila;
       final milas = feedFor(mila);
       await milas.refresh();
-      await pumpEventQueue();
       expect(server.keys, isEmpty);
       expect((await latest(milas)).pending, isEmpty);
-      expect(await store.pending(sava.id), hasLength(1));
+      expect(await queued(sava), ['k-1']);
     });
   });
 
@@ -191,15 +162,13 @@ void main() {
       await feed.refresh();
       server.online = false;
       await feed.enqueue(RequestAction.cancel, request('r-1'));
-      await pumpEventQueue();
+      await feed.send();
       server
         ..change('r-1', RequestStatus.accepted)
         ..online = true;
       final rejections = <RejectedOperation>[];
       final subscription = feed.rejections.listen(rejections.add);
-      now = now.add(const Duration(seconds: 5));
-      await feed.flush();
-      await pumpEventQueue();
+      await feed.send();
       await subscription.cancel();
 
       final last = await latest(feed);
@@ -210,8 +179,7 @@ void main() {
       expect(server.effects, 0);
 
       // Ne šalje se ponovo.
-      now = now.add(const Duration(minutes: 10));
-      await feed.flush();
+      await feed.send();
       expect(server.keys, ['k-1']);
 
       await feed.acknowledge('k-1');
@@ -223,29 +191,83 @@ void main() {
       await feed.refresh();
       server.online = false;
       await feed.enqueue(RequestAction.cancel, request('r-2'));
-      await pumpEventQueue();
+      await feed.send();
       server
         ..change('r-2', RequestStatus.cancelled)
         ..online = true;
-      now = now.add(const Duration(seconds: 5));
-      await feed.flush();
+      await feed.send();
       final last = await latest(feed);
       expect([last.pending, last.rejections], [isEmpty, isEmpty]);
       expect(server.effects, 0);
     });
-  });
 
-  group('akcija samo uz mrežu', () {
-    test('uspeh se upisuje u bazu; bez mreže izuzetak i oznaka da veze nema', () async {
+    test('pružalac bez mreže prihvata, a klijent je u međuvremenu otkazao: prihvatanje se odbija', () async {
       server.session = marko;
       final feed = feedFor(marko);
       await feed.refresh();
-      final accepted = await feed.applyNow(RequestAction.accept, request('r-1'));
-      expect(accepted.valueOrNull?.status, RequestStatus.accepted);
-      expect(store.snapshotOf(marko.id).requests.firstWhere((r) => r.id.value == 'r-1').status, RequestStatus.accepted);
       server.online = false;
-      await expectLater(feed.applyNow(RequestAction.accept, request('r-2')), throwsA(isA<RepositoryException>()));
-      expect(feed.connection, ServerConnection.offline);
+      await feed.enqueue(RequestAction.accept, request('r-1'));
+      await feed.send();
+      server
+        ..change('r-1', RequestStatus.cancelled)
+        ..online = true;
+      await feed.send();
+      final last = await latest(feed);
+      expect(last.rejections.single.reason, const StaleRequest(RequestStatus.cancelled));
+      expect(last.requests.firstWhere((r) => r.id.value == 'r-1').status, RequestStatus.cancelled);
+    });
+  });
+
+  group('prijava bez mreže', () {
+    late FakeSessions remote;
+    late LocalFirstSessions sessions;
+
+    Future<void> cancelOffline() async {
+      server.online = false;
+      final feed = feedFor(sava);
+      await feed.enqueue(RequestAction.cancel, request('r-1'));
+      await feed.send();
+    }
+
+    setUp(() async {
+      remote = FakeSessions();
+      sessions = LocalFirstSessions(remote: remote, database: database);
+      await sessions.signIn(username: 'klijent1', password: 'x', app: ClientApp.mobile);
+      await feedFor(sava).refresh();
+    });
+
+    test('pokretanje bez mreže otvara aplikaciju sa korisnikom poslednje prijave', () async {
+      remote.online = false;
+      expect(await sessions.current(), sava);
+    });
+
+    test('server kaže da prijave nema: podaci te prijave se brišu', () async {
+      remote.user = null;
+      expect(await sessions.current(), isNull);
+      expect(await database.savedUser(), isNull);
+      expect((await latest(feedFor(sava))).hasData, isFalse);
+    });
+
+    test('odjava bez mreže briše podatke prijave, a neposlate operacije ostaju za istog korisnika', () async {
+      await cancelOffline();
+      remote.online = false;
+      await sessions.signOut();
+      final left = await latest(feedFor(sava));
+      expect([left.hasData, left.requests], [false, isEmpty]);
+      expect(left.pending.single.key, 'k-1');
+      expect(await database.savedUser(), isNull);
+      expect(remote.signOuts, 1);
+    });
+
+    test('drugi korisnik na istom uređaju ne vidi podatke ni red prethodnog', () async {
+      await cancelOffline();
+      remote.online = true;
+      await sessions.signIn(username: 'klijent2', password: 'x', app: ClientApp.mobile);
+      expect(await database.savedUser(), mila);
+      expect((await latest(feedFor(sava))).hasData, isFalse);
+      final milas = await latest(feedFor(mila));
+      expect([milas.requests, milas.pending], [isEmpty, isEmpty]);
+      expect(await queued(sava), ['k-1']);
     });
   });
 }

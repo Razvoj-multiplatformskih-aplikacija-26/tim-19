@@ -94,13 +94,8 @@ String refreshFailureMessage(RepositoryFailure failure) => switch (failure) {
   RepositoryFailure.sessionExpired => sessionExpiredMessage,
 };
 
-/// Oznaka operacije koja čeka slanje, sa razlogom poslednjeg neuspeha.
-String pendingLabel(PendingOperation operation) => switch (operation.lastFailure) {
-  null => 'Čeka slanje',
-  RepositoryFailure.unreachable => 'Čeka slanje · nema veze sa serverom',
-  RepositoryFailure.serverError => 'Čeka slanje · server ne odgovara ispravno',
-  RepositoryFailure.sessionExpired => 'Čeka slanje · prijavite se ponovo',
-};
+/// Oznaka operacije koja čeka slanje (razlog je u traci stanja veze).
+const pendingLabel = 'Čeka slanje';
 
 /// Kratko vreme za „Osveženo u 14:05“ (lokalno vreme uređaja).
 String clockTime(DateTime time) {
@@ -116,17 +111,16 @@ String dateTime(DateTime time) {
 }
 
 /// Odjava sa neposlatim operacijama: koliko ih čeka.
-String pendingOnSignOutMessage(int count) =>
-    count == 1 ? '1 otkazivanje još nije poslato serveru.' : '$count otkazivanja još nisu poslata serveru.';
+String pendingOnSignOutMessage(int count) => 'Izmene koje još nisu poslate serveru: $count.';
 
 /// Posle odjave sa neposlatim operacijama.
 String signedOutWithPendingMessage(int count) =>
-    'Odjavljeni ste. ${pendingOnSignOutMessage(count)} Biće poslato kada se ponovo prijavite.';
+    'Odjavljeni ste. ${pendingOnSignOutMessage(count)} Biće poslate kada se ponovo prijavite.';
 
 /// Stanje sistemskih obaveštenja u podešavanjima. Ime kanala daje nativni kôd (plugin).
 String notificationStatusMessage(NotificationStatus status) => switch (status.availability) {
   NotificationAvailability.available =>
-    'Uključena. Kada server odbije otkazivanje, telefon prikazuje obaveštenje (kanal „${status.channelName}“).',
+    'Uključena. Kada server odbije izmenu napravljenu bez mreže, telefon prikazuje obaveštenje (kanal „${status.channelName}“).',
   NotificationAvailability.denied =>
     'Obaveštenja su isključena. Odbijanja se i dalje vide u aplikaciji; uključuju se ovde ili u podešavanjima '
         'telefona.',

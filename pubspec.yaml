@@ -14,7 +14,6 @@ workspace:
   - packages/api_contract
   - packages/api_mapping
   - packages/api_client
-  - packages/sync
   - plugins/notifications
   - apps/server
 

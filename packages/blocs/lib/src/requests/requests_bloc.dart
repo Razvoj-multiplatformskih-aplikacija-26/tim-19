@@ -37,9 +37,10 @@ final class RequestsBloc extends Bloc<RequestsEvent, RequestsState> {
 
   late final StreamSubscription<RequestsSnapshot> _subscription;
 
-  /// Akcije koje rade bez mreže (idu u red). Ostale traže server, jer o njima odlučuje on (prihvatanje,
-  /// mesta) ili menjaju više od stanja (revizije).
-  static const offlineActions = {RequestAction.cancel};
+  /// Akcije koje rade bez mreže (idu u red): otkazivanje (klijent), prihvatanje i odbijanje (pružalac).
+  /// Nijedna ne zauzima novo mesto: poslat zahtev već drži mesto kod pružaoca. Potvrda isporuke i revizija
+  /// traže server (menjaju više od stanja, revizija troši jednu od tri).
+  static const offlineActions = {RequestAction.cancel, RequestAction.accept, RequestAction.reject};
 
   /// Akcije koje ima smisla ponuditi u mobilnoj aplikaciji, po ulozi.
   List<RequestAction> get _offered => switch (user.role) {

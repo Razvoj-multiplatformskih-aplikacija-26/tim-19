@@ -10,7 +10,6 @@ final class FakeHost extends NotificationsHostApi {
   NativeAvailability availability = NativeAvailability.denied;
   bool grantOnRequest = true;
   bool missing = false;
-  String? launchRequest;
   final shown = <NativeNotice>[];
 
   NativeStatus get _status => NativeStatus(availability: availability, channelName: 'Odbijene operacije');
@@ -39,18 +38,12 @@ final class FakeHost extends NotificationsHostApi {
     shown.add(notice);
     return true;
   }
-
-  @override
-  Future<String?> takeLaunchRequest() async {
-    _check();
-    return launchRequest;
-  }
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const notice = DeviceNotice(id: 'k-1', title: 'Server je odbio otkazivanje', body: 'Prihvaćen.', requestId: 'r-1');
+  const notice = DeviceNotice(id: 'k-1', title: 'Server je odbio otkazivanje', body: 'Prihvaćen.');
 
   test('stanje i ime kanala dolaze iz nativnog koda; dozvola menja stanje', () async {
     final host = FakeHost();
@@ -63,7 +56,7 @@ void main() {
     final after = await notifications.requestPermission();
     expect(after.availability, NotificationAvailability.available);
     expect(await notifications.show(notice), isTrue);
-    expect(host.shown.single.requestId, 'r-1');
+    expect(host.shown.single.title, 'Server je odbio otkazivanje');
   });
 
   test('korisnik odbije dozvolu: aplikacija radi, stanje kaže da su isključena', () async {
@@ -76,18 +69,6 @@ void main() {
     final notifications = PluginDeviceNotifications.withHost(FakeHost()..missing = true);
     expect((await notifications.status()).availability, NotificationAvailability.unsupported);
     expect(await notifications.show(notice), isFalse);
-    expect(await notifications.openedRequests.isEmpty, isTrue);
-  });
-
-  test('dodir koji je pokrenuo aplikaciju stiže prvi, pa dodiri dok radi', () async {
-    final notifications = PluginDeviceNotifications.withHost(FakeHost()..launchRequest = 'r-7');
-    final opened = <String>[];
-    final subscription = notifications.openedRequests.listen(opened.add);
-    await pumpEventQueue();
-    notifications.noticeOpened('r-8');
-    await pumpEventQueue();
-    expect(opened, ['r-7', 'r-8']);
-    await subscription.cancel();
   });
 
   test('platforma bez implementacije dobija NoDeviceNotifications', () async {

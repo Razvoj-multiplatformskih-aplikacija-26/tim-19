@@ -22,15 +22,12 @@ final class NotificationStatus {
 
 /// Sistemsko obaveštenje koje aplikacija traži.
 final class DeviceNotice {
-  const DeviceNotice({required this.id, required this.title, required this.body, this.requestId});
+  const DeviceNotice({required this.id, required this.title, required this.body});
 
   /// Isti [id] zamenjuje prethodno obaveštenje umesto da doda novo.
   final String id;
   final String title;
   final String body;
-
-  /// Zahtev koji se otvara kada korisnik dodirne obaveštenje.
-  final String? requestId;
 }
 
 /// Port za sistemska obaveštenja. Implementacija je sopstveni plugin (`plugins/notifications`, Android i
@@ -45,9 +42,6 @@ abstract interface class DeviceNotifications {
 
   /// Prikazuje obaveštenje; `false` kada nije prikazano (nema dozvole ili implementacije).
   Future<bool> show(DeviceNotice notice);
-
-  /// Zahtevi čija su obaveštenja dodirnuta (stiže iz nativnog koda); i kada je dodir pokrenuo aplikaciju.
-  Stream<String> get openedRequests;
 }
 
 /// Platforma bez implementacije: sve radi, ništa se ne prikazuje.
@@ -62,7 +56,4 @@ final class NoDeviceNotifications implements DeviceNotifications {
 
   @override
   Future<bool> show(DeviceNotice notice) async => false;
-
-  @override
-  Stream<String> get openedRequests => const Stream.empty();
 }

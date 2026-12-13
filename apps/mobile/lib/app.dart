@@ -5,9 +5,9 @@ import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:sync/sync.dart';
 import 'package:ui/ui.dart';
 
+import 'data/local_first_requests.dart';
 import 'dependencies.dart';
 import 'router.dart';
 
@@ -60,7 +60,6 @@ class _SoundConnectAppState extends State<SoundConnectApp> {
               user: user,
               dependencies: widget.dependencies,
               messenger: _messenger,
-              router: _router,
               child: child!,
             );
           },
@@ -79,14 +78,12 @@ class _SignedInScope extends StatefulWidget {
     required this.user,
     required this.dependencies,
     required this.messenger,
-    required this.router,
     required this.child,
   });
 
   final User user;
   final AppDependencies dependencies;
   final GlobalKey<ScaffoldMessengerState> messenger;
-  final GoRouter router;
   final Widget child;
 
   @override
@@ -96,7 +93,6 @@ class _SignedInScope extends StatefulWidget {
 class _SignedInScopeState extends State<_SignedInScope> with WidgetsBindingObserver {
   late final LocalFirstRequests _feed = widget.dependencies.feedFor(widget.user);
   late final StreamSubscription<RejectedOperation> _rejections;
-  late final StreamSubscription<String> _opened;
 
   @override
   void initState() {
@@ -111,14 +107,8 @@ class _SignedInScopeState extends State<_SignedInScope> with WidgetsBindingObser
       widget.messenger.currentState
         ?..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text('$title. $reason')));
-      unawaited(
-        widget.dependencies.notifications.show(
-          DeviceNotice(id: rejection.key, title: title, body: reason, requestId: rejection.requestId.value),
-        ),
-      );
+      unawaited(widget.dependencies.notifications.show(DeviceNotice(id: rejection.key, title: title, body: reason)));
     });
-    // Dodir na obaveštenje (iz Kotlina) otvara zahtev.
-    _opened = widget.dependencies.notifications.openedRequests.listen((id) => widget.router.go('/zahtevi/$id'));
   }
 
   @override
@@ -131,7 +121,6 @@ class _SignedInScopeState extends State<_SignedInScope> with WidgetsBindingObser
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_rejections.cancel());
-    unawaited(_opened.cancel());
     unawaited(_feed.dispose());
     super.dispose();
   }

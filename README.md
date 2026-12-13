@@ -33,7 +33,7 @@ Moderator može da otkaže svaki zahtev koji nije završen, odbijen ili otkazan,
 
 ### Rad bez mreže
 
-Klijent može bez mreže da otkaže poslat zahtev. Izmena se čuva lokalno i sinhronizuje sa serverom kada se veza ponovo uspostavi, a server je odbija ako je pružalac u međuvremenu prihvatio zahtev.
+Klijent može bez mreže da otkaže poslat zahtev, a pružalac da ga prihvati ili odbije. Izmena se čuva lokalno i sinhronizuje sa serverom kada se veza ponovo uspostavi; važi izmena koja prva stigne, pa server odbija otkazivanje ako je pružalac u međuvremenu prihvatio zahtev, i obrnuto.
 
 ### Posao za osoblje
 
@@ -65,7 +65,7 @@ flowchart LR
 
 ## Stanje projekta
 
-KT3: mobilna aplikacija radi i bez mreže. Zahtevi su u lokalnoj bazi (SQLite), otkazivanje bez mreže ulazi u trajni red i šalje se samo, tačno jednom, a server odlučuje o sukobu dva uređaja po pravilu zapisanom u [docs/sinhronizacija.md](docs/sinhronizacija.md). Sopstveni plugin (`plugins/notifications`, Kotlin i Pigeon) javlja odbijenu operaciju sistemskim obaveštenjem. Backoffice radi samo uz mrežu i kaže kada je nema. Javni veb dolazi u KT4.
+KT3: mobilna aplikacija radi i bez mreže. Zahtevi su u lokalnoj bazi (SQLite), otkazivanje (klijent) i prihvatanje ili odbijanje (pružalac) bez mreže ulaze u trajni red i šalju se sami, tačno jednom, a server odlučuje o sukobu dva uređaja po pravilu zapisanom u [docs/sinhronizacija.md](docs/sinhronizacija.md). Sopstveni plugin (`plugins/notifications`, Kotlin i Pigeon) javlja odbijenu operaciju sistemskim obaveštenjem. Backoffice radi samo uz mrežu i kaže kada je nema. Javni veb dolazi u KT4.
 
 KT2: server i baza su izvor istine za oba klijenta, sa prijavom i ulogama; isti domenski paket proverava pravila na telefonu, na desktopu, u pregledaču i na serveru.
 
@@ -75,11 +75,10 @@ KT2: server i baza su izvor istine za oba klijenta, sa prijavom i ulogama; isti 
 | `packages/api_contract` | ugovor klijenata i servera: putanje, DTO-i, kodovi grešaka, `problem+json`; bez domena, Flutter-a i `dart:io` |
 | `packages/api_mapping` | jedino mesto prevoda domen ↔ ugovor, u oba smera i za greške |
 | `packages/api_client` | HTTP implementacija portova, ista za mobilnu i backoffice, na VM-u i u pregledaču |
-| `packages/sync` | čist Dart: rad bez mreže iza portova iz domena (`LocalRequestsStore`, `MyRequestsFeed`): lokalna baza kao izvor podataka, red operacija sa ključem i ponavljanjem, prijava bez mreže |
 | `packages/blocs` | čist Dart: `SessionBloc`, `LoginFormBloc`, `RequestsBloc`, `CatalogBloc`, `NewRequestBloc`, `AdminRequestsBloc` |
 | `packages/ui` | tema, font Inter, srpski nazivi i poruke grešaka, forma za prijavu, zajednički widget-i |
 | `apps/server` | Relic 1.2.0 i PostgreSQL; dbmate migracije, početni podaci, prijava (JWT, Argon2id) |
-| `apps/mobile` | Flutter za Android i Windows, uloge klijent i pružalac; lokalna baza (drift) |
+| `apps/mobile` | Flutter za Android i Windows, uloge klijent i pružalac; rad bez mreže u `lib/data/`: lokalna baza (drift), red operacija (`local_first_requests.dart`, port `MyRequestsFeed` iz domena), prijava bez mreže |
 | `plugins/notifications` | sopstveni plugin: sistemska obaveštenja na Android-u (Kotlin, Pigeon), adapter za port `DeviceNotifications` |
 | `docs/sinhronizacija.md` | pravila ponavljanja, sukoba i odbijanja |
 | `apps/backoffice` | Flutter za Windows i veb, uloga moderator |
@@ -90,17 +89,21 @@ Pravila su u `packages/domain/lib/src/rules.dart` (konstante `maxRevisions`, `ma
 
 ### Izbor klijenta: mobilna
 
-Bez mreže radi **mobilna aplikacija**. Klijent (umetnik) telefon nosi sa sobom, u studio u podrumu, u prevoz i na nastup, gde veze često nema, a baš tada hoće da pogleda svoje zahteve i da otkaže poslat zahtev dok ga pružalac nije prihvatio. Pružalac u istoj aplikaciji vidi zahteve upućene njemu. Iste zapise menjaju klijent, pružalac i moderator, pa sukob ima smisla: klijent otkazuje bez mreže dok pružalac prihvata.
+Bez mreže radi **mobilna aplikacija**. Klijent (umetnik) telefon nosi sa sobom, u studio u podrumu, u prevoz i na nastup, gde veze često nema, a baš tada hoće da pogleda svoje zahteve i da otkaže poslat zahtev dok ga pružalac nije prihvatio. Pružalac (producent, tonac) je isto tako u studiju i na snimanju, i sa telefona prihvata ili odbija zahteve upućene njemu. Bez veze se ostaje od nekoliko minuta (prevoz, podrum studija) do nekoliko sati (snimanje, nastup, put na svirku); za to vreme korisnik mora da vidi svoje zahteve sa poslednjim stanjem i vremenom osvežavanja i da napravi svoju izmenu, a ona stiže na server kada se veza vrati.
+
+Isti zahtev menjaju najviše tri uređaja: telefon klijenta, telefon pružaoca i računar moderatora u backoffice-u. Svaki korisnik obično ima jedan telefon. Zato sukob ima smisla: klijent otkazuje bez mreže dok pružalac prihvata.
 
 Backoffice nije izabran: moderatori rade iz kancelarije uz stalnu vezu, a njihove odluke (verifikacija, sporovi, zatvaranje) ionako traže server. Backoffice na Windows-u i u pregledaču zato radi samo uz mrežu i kaže kada je nema.
 
 | Šta | Izbor | Odbačeno |
 | --- | --- | --- |
 | Ekrani bez mreže | Moji zahtevi i detalj zahteva, samo iz lokalne baze | katalog i nov zahtev: o slobodnim mestima odlučuje server, keširan katalog bi lagao |
-| Operacija bez mreže | otkazivanje poslatog zahteva | slanje zahteva bez mreže: zauzima mesto o kome odlučuje server |
+| Operacije bez mreže | otkazivanje poslatog zahteva (klijent), prihvatanje i odbijanje (pružalac); nijedna ne zauzima novo mesto, jer poslat zahtev već drži mesto kod pružaoca | slanje zahteva bez mreže: zauzima mesto o kome odlučuje server; potvrda isporuke i revizija: revizija troši jednu od tri, pa traži server |
 | Šta je na uređaju | zahtevi koje korisnik sme da vidi (do 200 najnovijih), korisnik prijave, vreme osvežavanja, red operacija, neviđena odbijanja; SQLite (drift) | JSON odgovora u datoteci: nema upita ni toka po zapisu |
 | Čije vreme važi | redosled dolaska na server; vreme sa uređaja se samo prikazuje | vreme uređaja: pomeranjem sata klijent bi pretekao pružaoca |
 | Sukob | prva izmena koja stigne važi; ista namera (dva otkazivanja) je uspeh | poslednja važi: poništila bi prihvatanje i zauzeto mesto |
+| Istek prijave | briše se isto što i pri odjavi (zahtevi, imena, vreme osvežavanja); red staje, a neposlate izmene ostaju i šalju se kada se isti korisnik ponovo prijavi; aplikacija kaže „Prijava je istekla“ i vodi na prijavu | brisanje reda: korisnik bi izgubio izmenu bez znanja |
+| Odjava sa neposlatim izmenama | pita pre odjave: „Izmene koje još nisu poslate serveru: 1.“, sa „Ostani“ i „Odjavi se“; posle odjave kaže da će biti poslate pri sledećoj prijavi | slanje pre odjave: bez mreže nije moguće; tiho brisanje: zabranjeno |
 | Drugi uređaj | ista mobilna aplikacija kao Windows program (pružalac) | drugi emulator: teže na jednom računaru |
 | Plugin | sistemsko obaveštenje o odbijenoj operaciji (Android, Kotlin, Pigeon), bez paketa sa pub.dev-a | samo poruka u aplikaciji: korisnik ne sazna kada nije u njoj |
 
@@ -113,7 +116,7 @@ Sve se može proveriti u svako doba dana; početni podaci imaju poslate zahteve 
 1. **Poslednji podaci bez mreže:** mobilna na emulatoru, prijava `klijent1`, Moji zahtevi. Avionski režim na emulatoru (ili `docker compose stop server`), pa osvežavanje: traka kaže „Nema veze sa serverom“, poslednje vreme osvežavanja i razlog, a lista ostaje.
 2. **Pokretanje bez mreže:** ugasi aplikaciju u avionskom režimu i pokreni je ponovo: otvara se prijavljena, sa poslednjim podacima.
 3. **Otkazivanje bez mreže, tačno jednom:** u avionskom režimu otkaži poslat zahtev: odmah „Čeka slanje“. Ugasi aplikaciju, vrati mrežu, pokreni je: red se šalje sam, oznaka nestaje, zahtev je otkazan jednom.
-4. **Sukob na dva uređaja:** u `apps/mobile` pokreni i `flutter run -d windows` i prijavi se kao `pruzalac1`. Na emulatoru (`klijent1`) bez mreže otkaži poslat zahtev kod Marka; na Windows-u ga prihvati. Vrati mrežu na emulatoru: otkazivanje izlazi iz reda, zahtev je „Prihvaćen“ na oba uređaja, a klijent vidi karticu „Server je odbio otkazivanje“, poruku i sistemsko obaveštenje (i posle ponovnog pokretanja, dok ne dodirne „Razumem“).
+4. **Sukob, oba uređaja bez mreže:** u `apps/mobile` pokreni i `flutter run -d windows` i prijavi se kao `pruzalac1`; na emulatoru je `klijent1`. Zaustavi server (`docker compose stop server`). Na emulatoru otkaži poslat zahtev kod Marka, a na Windows-u ga prihvati: oba uređaja pokazuju „Čeka slanje“. Uključi avionski režim na emulatoru, pokreni server (`docker compose start server`) i na Windows-u dodirni „Osveži“: prihvatanje stiže prvo. Isključi avionski režim: otkazivanje izlazi iz reda, zahtev je „Prihvaćen“ na oba uređaja, a klijent vidi karticu „Server je odbio otkazivanje“, poruku i sistemsko obaveštenje (i posle ponovnog pokretanja, dok ne dodirne „Razumem“). Obrnutim redom (prvo vrati mrežu emulatoru) pružalac dobija karticu „Server je odbio prihvatanje“ sa razlogom „Zahtev je u međuvremenu otkazan.“
 5. **Odjava:** sa neposlatim otkazivanjem aplikacija pita pre odjave. Posle odjave i prijave kao `klijent2` nema podataka ni reda klijenta1.
 6. **Ključ i sukob mimo aplikacije:** `powershell -ExecutionPolicy Bypass -File apps\server\tool\kljuc.ps1`: isti ključ i telo daju isti odgovor sa `Idempotent-Replayed: true` i jedan efekat, drugo telo 422, sukob 409 `stale-request`, ista namera 200.
 7. **Plugin:** Podešavanja → „Obaveštenja o odbijanju“: na Android-u „Uključi“ traži dozvolu, a ime kanala dolazi iz Kotlina; na Windows-u piše da obaveštenja nisu dostupna. Kada se dozvola odbije, aplikacija radi i kaže da su isključena.
@@ -190,7 +193,7 @@ Iz korena `flutter analyze`, a testovi iz foldera svakog dela:
 
 | Folder | Komanda |
 | --- | --- |
-| `packages/domain`, `blocs`, `sync`, `api_contract`, `api_mapping`, `api_client` | `dart test` (VM i pregledač) |
+| `packages/domain`, `blocs`, `api_contract`, `api_mapping`, `api_client` | `dart test` (VM i pregledač) |
 | `apps/server` | `dart test` (traži bazu: `docker compose up -d db`) |
 | `apps/mobile`, `apps/backoffice`, `plugins/notifications` | `flutter test` |
 

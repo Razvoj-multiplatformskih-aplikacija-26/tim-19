@@ -1,25 +1,17 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:blocs/blocs.dart';
 import 'package:domain/domain.dart';
-import 'package:sync/sync.dart';
 import 'package:test/test.dart';
 
+import 'fake_feed.dart';
 import 'fakes.dart';
 
 void main() {
   late FakeRepository repo;
-  late MemoryRequestsStore store;
-  final feeds = <LocalFirstRequests>[];
+  final feeds = <FakeFeed>[];
 
-  LocalFirstRequests feedFor(User user) {
-    final feed = LocalFirstRequests(
-      store: store,
-      requests: repo,
-      providers: repo,
-      clients: repo,
-      user: user,
-      probeEvery: const Duration(hours: 1),
-    );
+  FakeFeed feedFor(User user) {
+    final feed = FakeFeed(repo, user);
     feeds.add(feed);
     return feed;
   }
@@ -44,7 +36,6 @@ void main() {
         request('r-3', RequestStatus.sent, client: boris),
       ],
     );
-    store = MemoryRequestsStore();
   });
 
   tearDown(() async {
@@ -86,7 +77,7 @@ void main() {
       bloc.add(const RetryLoad());
     },
     wait: Duration.zero,
-    expect: () => [isA<RequestsError>(), const RequestsLoading(), isA<RequestsLoaded>(), isA<RequestsLoaded>()],
+    expect: () => [isA<RequestsError>(), const RequestsLoading(), isA<RequestsLoaded>()],
   );
 
   test('osvežavanje bez mreže ostavlja poslednje podatke, uz razlog i stanje veze', () async {
@@ -169,19 +160,22 @@ void main() {
       await bloc.close();
     });
 
-    test('prihvatanje radi samo uz mrežu: uspeh u bazi, bez mreže obaveštenje o grešci', () async {
+    test('prihvatanje radi i bez mreže: ide u red, odmah se vidi, a uz mrežu stiže na server', () async {
       repo = FakeRepository(requests: repo.stored, session: markoUser);
       final bloc = build(markoUser);
       await loaded(bloc);
+      repo.failNext = 1;
       bloc.add(const RequestActionRequested(RequestAction.accept, RequestId('r-1')));
       var state = await settled(bloc);
       expect(state.byId(const RequestId('r-1'))?.status, RequestStatus.accepted);
-      expect(state.notice, isA<RequestActionDone>());
-      repo.failNext = 1;
-      bloc.add(const RequestActionRequested(RequestAction.accept, RequestId('r-3')));
+      expect(state.isPending(const RequestId('r-1')), isTrue);
+      expect(state.notice, const RequestActionQueued(RequestAction.accept, RequestId('r-1')));
+      expect(state.connection, ServerConnection.offline);
+
+      bloc.add(const RequestActionRequested(RequestAction.reject, RequestId('r-3')));
       state = await settled(bloc);
-      expect(state.notice, isA<RequestActionFailed>());
-      expect([state.isBusy, state.connection], [false, ServerConnection.offline]);
+      expect(repo.stored.firstWhere((r) => r.id.value == 'r-3').status, RequestStatus.rejected);
+      expect(state.isPending(const RequestId('r-3')), isFalse);
       await bloc.close();
     });
   });

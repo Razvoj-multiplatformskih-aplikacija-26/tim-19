@@ -25,12 +25,11 @@ class NativeStatus {
 }
 
 class NativeNotice {
-  NativeNotice({required this.id, required this.title, required this.body, this.requestId});
+  NativeNotice({required this.id, required this.title, required this.body});
 
   String id;
   String title;
   String body;
-  String? requestId;
 }
 
 /// Dart zove Kotlin.
@@ -43,13 +42,4 @@ abstract class NotificationsHostApi {
   NativeStatus requestPermission();
 
   bool show(NativeNotice notice);
-
-  /// Zahtev iz obaveštenja koje je pokrenulo aplikaciju (dodir dok je bila ugašena), jednom.
-  String? takeLaunchRequest();
-}
-
-/// Kotlin zove Dart: korisnik je dodirnuo obaveštenje dok aplikacija radi.
-@FlutterApi()
-abstract class NotificationsFlutterApi {
-  void noticeOpened(String requestId);
 }

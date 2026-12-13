@@ -5,6 +5,7 @@ import 'package:mobile/app.dart';
 import 'package:mobile/data/fake_sessions.dart';
 import 'package:mobile/data/seed.dart';
 import 'package:mobile/dependencies.dart';
+import 'package:ui/ui.dart';
 
 const latency = Duration(milliseconds: 50);
 
@@ -75,7 +76,7 @@ void main() {
     expect(find.text('Otkaži zahtev'), findsNothing);
     await tester.tap(find.text('Prihvati'));
     await tester.pumpAndSettle();
-    expect(find.text('Zahtev je prihvaćen.'), findsOneWidget);
+    expect(find.text(actionQueuedMessage(RequestAction.accept)), findsOneWidget);
     expect(find.text('Prihvaćen'), findsOneWidget);
   });
 

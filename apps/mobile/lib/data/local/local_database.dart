@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:domain/domain.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 part 'local_database.g.dart';
@@ -78,9 +79,6 @@ class PendingOperations extends Table {
   TextColumn get action => text()();
   TextColumn get seen => text()();
   DateTimeColumn get recordedAt => dateTime()();
-  IntColumn get attempts => integer().withDefault(const Constant(0))();
-  DateTimeColumn get nextAttemptAt => dateTime().nullable()();
-  TextColumn get lastFailure => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {key};
@@ -121,4 +119,29 @@ class LocalDatabase extends _$LocalDatabase {
 
   @override
   int get schemaVersion => 1;
+
+  /// Korisnik poslednje prijave, da se aplikacija bez mreže otvori prijavljena.
+  Future<User?> savedUser() async {
+    final row = await select(savedUsers).getSingleOrNull();
+    if (row == null) return null;
+    return User(id: UserId(row.id), name: row.name, role: Role.values.byName(row.role));
+  }
+
+  /// Uvek jedan red: prijava drugog korisnika zamenjuje prethodnog.
+  Future<void> saveUser(User user) => transaction(() async {
+    await delete(savedUsers).go();
+    await into(savedUsers).insert(SavedUsersCompanion.insert(id: user.id.value, name: user.name, role: user.role.name));
+  });
+
+  Future<void> forgetUser() => delete(savedUsers).go();
+
+  /// Odjava ili istek prijave: briše podatke prijave korisnika [user] (zahteve, imena, vreme osvežavanja).
+  /// Neposlate operacije i nepotvrđena odbijanja ostaju za istog korisnika.
+  Future<void> clearSession(UserId user) => transaction(() async {
+    final id = user.value;
+    await (delete(cachedRequests)..where((r) => r.userId.equals(id))).go();
+    await (delete(cachedProviders)..where((p) => p.userId.equals(id))).go();
+    await (delete(cachedClients)..where((c) => c.userId.equals(id))).go();
+    await (delete(refreshes)..where((r) => r.userId.equals(id))).go();
+  });
 }

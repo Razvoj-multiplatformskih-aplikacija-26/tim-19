@@ -1629,46 +1629,8 @@ class $PendingOperationsTable extends PendingOperations with TableInfo<$PendingO
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _attemptsMeta = const VerificationMeta('attempts');
   @override
-  late final GeneratedColumn<int> attempts = GeneratedColumn<int>(
-    'attempts',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-    defaultValue: const Constant(0),
-  );
-  static const VerificationMeta _nextAttemptAtMeta = const VerificationMeta('nextAttemptAt');
-  @override
-  late final GeneratedColumn<DateTime> nextAttemptAt = GeneratedColumn<DateTime>(
-    'next_attempt_at',
-    aliasedName,
-    true,
-    type: DriftSqlType.dateTime,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _lastFailureMeta = const VerificationMeta('lastFailure');
-  @override
-  late final GeneratedColumn<String> lastFailure = GeneratedColumn<String>(
-    'last_failure',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [
-    key,
-    userId,
-    requestId,
-    action,
-    seen,
-    recordedAt,
-    attempts,
-    nextAttemptAt,
-    lastFailure,
-  ];
+  List<GeneratedColumn> get $columns => [key, userId, requestId, action, seen, recordedAt];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1708,18 +1670,6 @@ class $PendingOperationsTable extends PendingOperations with TableInfo<$PendingO
     } else if (isInserting) {
       context.missing(_recordedAtMeta);
     }
-    if (data.containsKey('attempts')) {
-      context.handle(_attemptsMeta, attempts.isAcceptableOrUnknown(data['attempts']!, _attemptsMeta));
-    }
-    if (data.containsKey('next_attempt_at')) {
-      context.handle(
-        _nextAttemptAtMeta,
-        nextAttemptAt.isAcceptableOrUnknown(data['next_attempt_at']!, _nextAttemptAtMeta),
-      );
-    }
-    if (data.containsKey('last_failure')) {
-      context.handle(_lastFailureMeta, lastFailure.isAcceptableOrUnknown(data['last_failure']!, _lastFailureMeta));
-    }
     return context;
   }
 
@@ -1735,12 +1685,6 @@ class $PendingOperationsTable extends PendingOperations with TableInfo<$PendingO
       action: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}action'])!,
       seen: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}seen'])!,
       recordedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}recorded_at'])!,
-      attempts: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}attempts'])!,
-      nextAttemptAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.dateTime,
-        data['${effectivePrefix}next_attempt_at'],
-      ),
-      lastFailure: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}last_failure']),
     );
   }
 
@@ -1757,9 +1701,6 @@ class PendingOperationRow extends DataClass implements Insertable<PendingOperati
   final String action;
   final String seen;
   final DateTime recordedAt;
-  final int attempts;
-  final DateTime? nextAttemptAt;
-  final String? lastFailure;
   const PendingOperationRow({
     required this.key,
     required this.userId,
@@ -1767,9 +1708,6 @@ class PendingOperationRow extends DataClass implements Insertable<PendingOperati
     required this.action,
     required this.seen,
     required this.recordedAt,
-    required this.attempts,
-    this.nextAttemptAt,
-    this.lastFailure,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1780,13 +1718,6 @@ class PendingOperationRow extends DataClass implements Insertable<PendingOperati
     map['action'] = Variable<String>(action);
     map['seen'] = Variable<String>(seen);
     map['recorded_at'] = Variable<DateTime>(recordedAt);
-    map['attempts'] = Variable<int>(attempts);
-    if (!nullToAbsent || nextAttemptAt != null) {
-      map['next_attempt_at'] = Variable<DateTime>(nextAttemptAt);
-    }
-    if (!nullToAbsent || lastFailure != null) {
-      map['last_failure'] = Variable<String>(lastFailure);
-    }
     return map;
   }
 
@@ -1798,9 +1729,6 @@ class PendingOperationRow extends DataClass implements Insertable<PendingOperati
       action: Value(action),
       seen: Value(seen),
       recordedAt: Value(recordedAt),
-      attempts: Value(attempts),
-      nextAttemptAt: nextAttemptAt == null && nullToAbsent ? const Value.absent() : Value(nextAttemptAt),
-      lastFailure: lastFailure == null && nullToAbsent ? const Value.absent() : Value(lastFailure),
     );
   }
 
@@ -1813,9 +1741,6 @@ class PendingOperationRow extends DataClass implements Insertable<PendingOperati
       action: serializer.fromJson<String>(json['action']),
       seen: serializer.fromJson<String>(json['seen']),
       recordedAt: serializer.fromJson<DateTime>(json['recordedAt']),
-      attempts: serializer.fromJson<int>(json['attempts']),
-      nextAttemptAt: serializer.fromJson<DateTime?>(json['nextAttemptAt']),
-      lastFailure: serializer.fromJson<String?>(json['lastFailure']),
     );
   }
   @override
@@ -1828,9 +1753,6 @@ class PendingOperationRow extends DataClass implements Insertable<PendingOperati
       'action': serializer.toJson<String>(action),
       'seen': serializer.toJson<String>(seen),
       'recordedAt': serializer.toJson<DateTime>(recordedAt),
-      'attempts': serializer.toJson<int>(attempts),
-      'nextAttemptAt': serializer.toJson<DateTime?>(nextAttemptAt),
-      'lastFailure': serializer.toJson<String?>(lastFailure),
     };
   }
 
@@ -1841,9 +1763,6 @@ class PendingOperationRow extends DataClass implements Insertable<PendingOperati
     String? action,
     String? seen,
     DateTime? recordedAt,
-    int? attempts,
-    Value<DateTime?> nextAttemptAt = const Value.absent(),
-    Value<String?> lastFailure = const Value.absent(),
   }) => PendingOperationRow(
     key: key ?? this.key,
     userId: userId ?? this.userId,
@@ -1851,9 +1770,6 @@ class PendingOperationRow extends DataClass implements Insertable<PendingOperati
     action: action ?? this.action,
     seen: seen ?? this.seen,
     recordedAt: recordedAt ?? this.recordedAt,
-    attempts: attempts ?? this.attempts,
-    nextAttemptAt: nextAttemptAt.present ? nextAttemptAt.value : this.nextAttemptAt,
-    lastFailure: lastFailure.present ? lastFailure.value : this.lastFailure,
   );
   PendingOperationRow copyWithCompanion(PendingOperationsCompanion data) {
     return PendingOperationRow(
@@ -1863,9 +1779,6 @@ class PendingOperationRow extends DataClass implements Insertable<PendingOperati
       action: data.action.present ? data.action.value : this.action,
       seen: data.seen.present ? data.seen.value : this.seen,
       recordedAt: data.recordedAt.present ? data.recordedAt.value : this.recordedAt,
-      attempts: data.attempts.present ? data.attempts.value : this.attempts,
-      nextAttemptAt: data.nextAttemptAt.present ? data.nextAttemptAt.value : this.nextAttemptAt,
-      lastFailure: data.lastFailure.present ? data.lastFailure.value : this.lastFailure,
     );
   }
 
@@ -1877,17 +1790,13 @@ class PendingOperationRow extends DataClass implements Insertable<PendingOperati
           ..write('requestId: $requestId, ')
           ..write('action: $action, ')
           ..write('seen: $seen, ')
-          ..write('recordedAt: $recordedAt, ')
-          ..write('attempts: $attempts, ')
-          ..write('nextAttemptAt: $nextAttemptAt, ')
-          ..write('lastFailure: $lastFailure')
+          ..write('recordedAt: $recordedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(key, userId, requestId, action, seen, recordedAt, attempts, nextAttemptAt, lastFailure);
+  int get hashCode => Object.hash(key, userId, requestId, action, seen, recordedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1897,10 +1806,7 @@ class PendingOperationRow extends DataClass implements Insertable<PendingOperati
           other.requestId == this.requestId &&
           other.action == this.action &&
           other.seen == this.seen &&
-          other.recordedAt == this.recordedAt &&
-          other.attempts == this.attempts &&
-          other.nextAttemptAt == this.nextAttemptAt &&
-          other.lastFailure == this.lastFailure);
+          other.recordedAt == this.recordedAt);
 }
 
 class PendingOperationsCompanion extends UpdateCompanion<PendingOperationRow> {
@@ -1910,9 +1816,6 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperationRow> {
   final Value<String> action;
   final Value<String> seen;
   final Value<DateTime> recordedAt;
-  final Value<int> attempts;
-  final Value<DateTime?> nextAttemptAt;
-  final Value<String?> lastFailure;
   final Value<int> rowid;
   const PendingOperationsCompanion({
     this.key = const Value.absent(),
@@ -1921,9 +1824,6 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperationRow> {
     this.action = const Value.absent(),
     this.seen = const Value.absent(),
     this.recordedAt = const Value.absent(),
-    this.attempts = const Value.absent(),
-    this.nextAttemptAt = const Value.absent(),
-    this.lastFailure = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PendingOperationsCompanion.insert({
@@ -1933,9 +1833,6 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperationRow> {
     required String action,
     required String seen,
     required DateTime recordedAt,
-    this.attempts = const Value.absent(),
-    this.nextAttemptAt = const Value.absent(),
-    this.lastFailure = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : key = Value(key),
        userId = Value(userId),
@@ -1950,9 +1847,6 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperationRow> {
     Expression<String>? action,
     Expression<String>? seen,
     Expression<DateTime>? recordedAt,
-    Expression<int>? attempts,
-    Expression<DateTime>? nextAttemptAt,
-    Expression<String>? lastFailure,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1962,9 +1856,6 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperationRow> {
       if (action != null) 'action': action,
       if (seen != null) 'seen': seen,
       if (recordedAt != null) 'recorded_at': recordedAt,
-      if (attempts != null) 'attempts': attempts,
-      if (nextAttemptAt != null) 'next_attempt_at': nextAttemptAt,
-      if (lastFailure != null) 'last_failure': lastFailure,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1976,9 +1867,6 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperationRow> {
     Value<String>? action,
     Value<String>? seen,
     Value<DateTime>? recordedAt,
-    Value<int>? attempts,
-    Value<DateTime?>? nextAttemptAt,
-    Value<String?>? lastFailure,
     Value<int>? rowid,
   }) {
     return PendingOperationsCompanion(
@@ -1988,9 +1876,6 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperationRow> {
       action: action ?? this.action,
       seen: seen ?? this.seen,
       recordedAt: recordedAt ?? this.recordedAt,
-      attempts: attempts ?? this.attempts,
-      nextAttemptAt: nextAttemptAt ?? this.nextAttemptAt,
-      lastFailure: lastFailure ?? this.lastFailure,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2016,15 +1901,6 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperationRow> {
     if (recordedAt.present) {
       map['recorded_at'] = Variable<DateTime>(recordedAt.value);
     }
-    if (attempts.present) {
-      map['attempts'] = Variable<int>(attempts.value);
-    }
-    if (nextAttemptAt.present) {
-      map['next_attempt_at'] = Variable<DateTime>(nextAttemptAt.value);
-    }
-    if (lastFailure.present) {
-      map['last_failure'] = Variable<String>(lastFailure.value);
-    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2040,9 +1916,6 @@ class PendingOperationsCompanion extends UpdateCompanion<PendingOperationRow> {
           ..write('action: $action, ')
           ..write('seen: $seen, ')
           ..write('recordedAt: $recordedAt, ')
-          ..write('attempts: $attempts, ')
-          ..write('nextAttemptAt: $nextAttemptAt, ')
-          ..write('lastFailure: $lastFailure, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3277,9 +3150,6 @@ typedef $$PendingOperationsTableCreateCompanionBuilder = PendingOperationsCompan
   required String action,
   required String seen,
   required DateTime recordedAt,
-  Value<int> attempts,
-  Value<DateTime?> nextAttemptAt,
-  Value<String?> lastFailure,
   Value<int> rowid,
 });
 typedef $$PendingOperationsTableUpdateCompanionBuilder = PendingOperationsCompanion Function({
@@ -3289,9 +3159,6 @@ typedef $$PendingOperationsTableUpdateCompanionBuilder = PendingOperationsCompan
   Value<String> action,
   Value<String> seen,
   Value<DateTime> recordedAt,
-  Value<int> attempts,
-  Value<DateTime?> nextAttemptAt,
-  Value<String?> lastFailure,
   Value<int> rowid,
 });
 
@@ -3318,15 +3185,6 @@ class $$PendingOperationsTableFilterComposer extends Composer<_$LocalDatabase, $
 
   ColumnFilters<DateTime> get recordedAt =>
       $composableBuilder(column: $table.recordedAt, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<int> get attempts =>
-      $composableBuilder(column: $table.attempts, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<DateTime> get nextAttemptAt =>
-      $composableBuilder(column: $table.nextAttemptAt, builder: (column) => ColumnFilters(column));
-
-  ColumnFilters<String> get lastFailure =>
-      $composableBuilder(column: $table.lastFailure, builder: (column) => ColumnFilters(column));
 }
 
 class $$PendingOperationsTableOrderingComposer extends Composer<_$LocalDatabase, $PendingOperationsTable> {
@@ -3354,15 +3212,6 @@ class $$PendingOperationsTableOrderingComposer extends Composer<_$LocalDatabase,
 
   ColumnOrderings<DateTime> get recordedAt =>
       $composableBuilder(column: $table.recordedAt, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<int> get attempts =>
-      $composableBuilder(column: $table.attempts, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<DateTime> get nextAttemptAt =>
-      $composableBuilder(column: $table.nextAttemptAt, builder: (column) => ColumnOrderings(column));
-
-  ColumnOrderings<String> get lastFailure =>
-      $composableBuilder(column: $table.lastFailure, builder: (column) => ColumnOrderings(column));
 }
 
 class $$PendingOperationsTableAnnotationComposer extends Composer<_$LocalDatabase, $PendingOperationsTable> {
@@ -3385,14 +3234,6 @@ class $$PendingOperationsTableAnnotationComposer extends Composer<_$LocalDatabas
 
   GeneratedColumn<DateTime> get recordedAt =>
       $composableBuilder(column: $table.recordedAt, builder: (column) => column);
-
-  GeneratedColumn<int> get attempts => $composableBuilder(column: $table.attempts, builder: (column) => column);
-
-  GeneratedColumn<DateTime> get nextAttemptAt =>
-      $composableBuilder(column: $table.nextAttemptAt, builder: (column) => column);
-
-  GeneratedColumn<String> get lastFailure =>
-      $composableBuilder(column: $table.lastFailure, builder: (column) => column);
 }
 
 class $$PendingOperationsTableTableManager
@@ -3426,9 +3267,6 @@ class $$PendingOperationsTableTableManager
                 Value<String> action = const Value.absent(),
                 Value<String> seen = const Value.absent(),
                 Value<DateTime> recordedAt = const Value.absent(),
-                Value<int> attempts = const Value.absent(),
-                Value<DateTime?> nextAttemptAt = const Value.absent(),
-                Value<String?> lastFailure = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PendingOperationsCompanion(
                 key: key,
@@ -3437,9 +3275,6 @@ class $$PendingOperationsTableTableManager
                 action: action,
                 seen: seen,
                 recordedAt: recordedAt,
-                attempts: attempts,
-                nextAttemptAt: nextAttemptAt,
-                lastFailure: lastFailure,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3450,9 +3285,6 @@ class $$PendingOperationsTableTableManager
                 required String action,
                 required String seen,
                 required DateTime recordedAt,
-                Value<int> attempts = const Value.absent(),
-                Value<DateTime?> nextAttemptAt = const Value.absent(),
-                Value<String?> lastFailure = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PendingOperationsCompanion.insert(
                 key: key,
@@ -3461,9 +3293,6 @@ class $$PendingOperationsTableTableManager
                 action: action,
                 seen: seen,
                 recordedAt: recordedAt,
-                attempts: attempts,
-                nextAttemptAt: nextAttemptAt,
-                lastFailure: lastFailure,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

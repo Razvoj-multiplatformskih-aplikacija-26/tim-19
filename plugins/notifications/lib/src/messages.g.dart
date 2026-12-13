@@ -26,16 +26,6 @@ Object? _extractReplyValueOrThrow(List<Object?>? replyList, String channelName, 
   return replyList.firstOrNull;
 }
 
-List<Object?> wrapResponse({Object? result, PlatformException? error, bool empty = false}) {
-  if (empty) {
-    return <Object?>[];
-  }
-  if (error == null) {
-    return <Object?>[result];
-  }
-  return <Object?>[error.code, error.message, error.details];
-}
-
 bool _deepEquals(Object? a, Object? b) {
   if (identical(a, b)) {
     return true;
@@ -143,7 +133,7 @@ class NativeStatus {
 }
 
 class NativeNotice {
-  NativeNotice({required this.id, required this.title, required this.body, this.requestId});
+  NativeNotice({required this.id, required this.title, required this.body});
 
   String id;
 
@@ -151,10 +141,8 @@ class NativeNotice {
 
   String body;
 
-  String? requestId;
-
   List<Object?> _toList() {
-    return <Object?>[id, title, body, requestId];
+    return <Object?>[id, title, body];
   }
 
   Object encode() {
@@ -163,12 +151,7 @@ class NativeNotice {
 
   static NativeNotice decode(Object result) {
     result as List<Object?>;
-    return NativeNotice(
-      id: result[0]! as String,
-      title: result[1]! as String,
-      body: result[2]! as String,
-      requestId: result[3] as String?,
-    );
+    return NativeNotice(id: result[0]! as String, title: result[1]! as String, body: result[2]! as String);
   }
 
   @override
@@ -180,10 +163,7 @@ class NativeNotice {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(id, other.id) &&
-        _deepEquals(title, other.title) &&
-        _deepEquals(body, other.body) &&
-        _deepEquals(requestId, other.requestId);
+    return _deepEquals(id, other.id) && _deepEquals(title, other.title) && _deepEquals(body, other.body);
   }
 
   @override
@@ -192,7 +172,7 @@ class NativeNotice {
 
   @override
   String toString() {
-    return 'NativeNotice(id: $id, title: $title, body: $body, requestId: $requestId)';
+    return 'NativeNotice(id: $id, title: $title, body: $body)';
   }
 }
 
@@ -300,64 +280,5 @@ class NotificationsHostApi {
       isNullValid: false,
     );
     return pigeonVar_replyValue! as bool;
-  }
-
-  /// Zahtev iz obaveštenja koje je pokrenulo aplikaciju (dodir dok je bila ugašena), jednom.
-  Future<String?> takeLaunchRequest() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.notifications.NotificationsHostApi.takeLaunchRequest$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-    return pigeonVar_replyValue as String?;
-  }
-}
-
-/// Kotlin zove Dart: korisnik je dodirnuo obaveštenje dok aplikacija radi.
-abstract class NotificationsFlutterApi {
-  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
-
-  void noticeOpened(String requestId);
-
-  static void setUp(
-    NotificationsFlutterApi? api, {
-    BinaryMessenger? binaryMessenger,
-    String messageChannelSuffix = '',
-  }) {
-    messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
-    {
-      final pigeonVar_channel = BasicMessageChannel<Object?>(
-        'dev.flutter.pigeon.notifications.NotificationsFlutterApi.noticeOpened$messageChannelSuffix',
-        pigeonChannelCodec,
-        binaryMessenger: binaryMessenger,
-      );
-      if (api == null) {
-        pigeonVar_channel.setMessageHandler(null);
-      } else {
-        pigeonVar_channel.setMessageHandler((Object? message) async {
-          final List<Object?> args = message! as List<Object?>;
-          final String arg_requestId = args[0]! as String;
-          try {
-            api.noticeOpened(arg_requestId);
-            return wrapResponse(empty: true);
-          } on PlatformException catch (e) {
-            return wrapResponse(error: e);
-          } catch (e) {
-            return wrapResponse(
-              error: PlatformException(code: 'error', message: e.toString()),
-            );
-          }
-        });
-      }
-    }
   }
 }

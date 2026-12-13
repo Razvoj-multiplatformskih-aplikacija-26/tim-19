@@ -21,9 +21,6 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 private object MessagesPigeonUtils {
 
-  fun createConnectionError(channelName: String): FlutterError {
-    return FlutterError("channel-error",  "Unable to establish connection on channel: '$channelName'.", "")  }
-
   fun wrapResult(result: Any?): List<Any?> {
     return listOf(result)
   }
@@ -261,8 +258,7 @@ data class NativeStatus (
 data class NativeNotice (
   val id: String,
   val title: String,
-  val body: String,
-  val requestId: String? = null
+  val body: String
 )
  {
   companion object {
@@ -270,8 +266,7 @@ data class NativeNotice (
       val id = pigeonVar_list[0] as String
       val title = pigeonVar_list[1] as String
       val body = pigeonVar_list[2] as String
-      val requestId = pigeonVar_list[3] as String?
-      return NativeNotice(id, title, body, requestId)
+      return NativeNotice(id, title, body)
     }
   }
   fun toList(): List<Any?> {
@@ -279,7 +274,6 @@ data class NativeNotice (
       id,
       title,
       body,
-      requestId,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -290,7 +284,7 @@ data class NativeNotice (
       return true
     }
     val other = other as NativeNotice
-    return MessagesPigeonUtils.deepEquals(this.id, other.id) && MessagesPigeonUtils.deepEquals(this.title, other.title) && MessagesPigeonUtils.deepEquals(this.body, other.body) && MessagesPigeonUtils.deepEquals(this.requestId, other.requestId)
+    return MessagesPigeonUtils.deepEquals(this.id, other.id) && MessagesPigeonUtils.deepEquals(this.title, other.title) && MessagesPigeonUtils.deepEquals(this.body, other.body)
   }
 
   override fun hashCode(): Int {
@@ -298,11 +292,10 @@ data class NativeNotice (
     result = 31 * result + MessagesPigeonUtils.deepHash(this.id)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.title)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.body)
-    result = 31 * result + MessagesPigeonUtils.deepHash(this.requestId)
     return result
   }
   override fun toString(): String {
-    return "NativeNotice(id=$id, title=$title, body=$body, requestId=$requestId)"
+    return "NativeNotice(id=$id, title=$title, body=$body)"
   }
 }
 private open class MessagesPigeonCodec : StandardMessageCodec() {
@@ -356,8 +349,6 @@ interface NotificationsHostApi {
   /** Traži dozvolu POST_NOTIFICATIONS (Android 13+) i čeka odgovor korisnika. */
   suspend fun requestPermission(): NativeStatus
   fun show(notice: NativeNotice): Boolean
-  /** Zahtev iz obaveštenja koje je pokrenulo aplikaciju (dodir dok je bila ugašena), jednom. */
-  fun takeLaunchRequest(): String?
 
   companion object {
     /** The codec used by NotificationsHostApi. */
@@ -416,53 +407,6 @@ interface NotificationsHostApi {
         } else {
           channel.setMessageHandler(null)
         }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.notifications.NotificationsHostApi.takeLaunchRequest$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              listOf(api.takeLaunchRequest())
-            } catch (exception: Throwable) {
-              MessagesPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-    }
-  }
-}
-/**
- * Kotlin zove Dart: korisnik je dodirnuo obaveštenje dok aplikacija radi.
- *
- * Generated class from Pigeon that represents Flutter messages that can be called from Kotlin.
- */
-class NotificationsFlutterApi(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
-  companion object {
-    /** The codec used by NotificationsFlutterApi. */
-    val codec: MessageCodec<Any?> by lazy {
-      MessagesPigeonCodec()
-    }
-  }
-  suspend fun noticeOpened(requestIdArg: String)
-{
-    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
-    return suspendCancellableCoroutine { continuation ->
-      val channelName = "dev.flutter.pigeon.notifications.NotificationsFlutterApi.noticeOpened$separatedMessageChannelSuffix"
-      val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
-      channel.send(listOf(requestIdArg)) {
-        if (it is List<*>) {
-          if (it.size > 1) {
-            continuation.resumeWithException(FlutterError(it[0] as String, it[1] as String, it[2] as String?))
-          } else {
-            continuation.resume(Unit)
-          }
-        } else {
-          continuation.resumeWithException(MessagesPigeonUtils.createConnectionError(channelName))
-        } 
       }
     }
   }

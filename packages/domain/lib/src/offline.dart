@@ -12,7 +12,7 @@ import 'user.dart';
 
 // Rad bez mreže (KT3). Ekran zahteva čita samo lokalnu bazu, kroz tok; odgovor servera se upisuje u bazu.
 // Operacija napravljena bez mreže čeka u trajnom redu u bazi i šalje se sama, sa ključem, dok ne uspe ili
-// dok je server ne odbije. Pravilo ponavljanja je [RetryPolicy], pravilo sukoba `resolveAction` (sync.dart).
+// dok je server ne odbije. Pravilo ponavljanja je [retriesAfter], pravilo sukoba `resolveAction` (sync.dart).
 
 /// Da li je server dostupan, po poslednjem pokušaju razgovora sa njim.
 enum ServerConnection {
@@ -33,9 +33,6 @@ final class PendingOperation {
     required this.action,
     required this.seen,
     required this.recordedAt,
-    this.attempts = 0,
-    this.nextAttemptAt,
-    this.lastFailure,
   });
 
   final String key;
@@ -51,28 +48,9 @@ final class PendingOperation {
   /// Kada je operacija napravljena na uređaju (prikazuje se; ne odlučuje o sukobu).
   final DateTime recordedAt;
 
-  final int attempts;
-  final DateTime? nextAttemptAt;
-
-  /// Zašto poslednji pokušaj nije uspeo (nema veze, greška servera); `null` pre prvog pokušaja.
-  final RepositoryFailure? lastFailure;
-
   /// Kako zahtev izgleda dok operacija čeka: kao da je primenjena, ako je domen dozvoljava.
   CollaborationRequest applyTo(CollaborationRequest request, {required User by}) =>
       applyAction(action, request, by: by).valueOrNull ?? request;
-
-  PendingOperation afterFailure(RepositoryFailure failure, {required DateTime now, RetryPolicy policy = retryPolicy}) =>
-      PendingOperation(
-        key: key,
-        userId: userId,
-        requestId: requestId,
-        action: action,
-        seen: seen,
-        recordedAt: recordedAt,
-        attempts: attempts + 1,
-        nextAttemptAt: now.add(policy.delayAfter(attempts + 1)),
-        lastFailure: failure,
-      );
 
   @override
   bool operator ==(Object other) =>
@@ -82,17 +60,13 @@ final class PendingOperation {
       other.requestId == requestId &&
       other.action == action &&
       other.seen == seen &&
-      other.recordedAt == recordedAt &&
-      other.attempts == attempts &&
-      other.nextAttemptAt == nextAttemptAt &&
-      other.lastFailure == lastFailure;
+      other.recordedAt == recordedAt;
 
   @override
-  int get hashCode =>
-      Object.hash(key, userId, requestId, action, seen, recordedAt, attempts, nextAttemptAt, lastFailure);
+  int get hashCode => Object.hash(key, userId, requestId, action, seen, recordedAt);
 
   @override
-  String toString() => 'PendingOperation($key, ${action.name} ${requestId.value}, pokušaja $attempts)';
+  String toString() => 'PendingOperation($key, ${action.name} ${requestId.value})';
 }
 
 /// Operacija koju je server odbio. Izašla je iz reda i ne šalje se ponovo; ostaje dok je korisnik ne vidi i
@@ -215,55 +189,8 @@ final class RequestsSnapshot {
   );
 }
 
-/// Lokalna baza na uređaju (mobilna: SQLite preko drift-a; testovi: u memoriji). Sve je po korisniku:
-/// ko se prijavi posle drugog vidi samo svoje podatke i svoj red.
-abstract interface class LocalRequestsStore {
-  /// Korisnik poslednje prijave, da se aplikacija bez mreže otvori prijavljena.
-  Future<User?> savedUser();
-
-  Future<void> saveUser(User user);
-
-  Future<void> forgetUser();
-
-  /// Podaci korisnika [user]: zahtevi, imena, red i nepotvrđena odbijanja. Nova vrednost posle svake promene.
-  /// [RequestsSnapshot.connection] i [RequestsSnapshot.refreshFailure] baza ne zna; dodaje ih feed.
-  Stream<RequestsSnapshot> watch(UserId user);
-
-  /// Uspešno osvežavanje: zamenjuje zahteve i imena korisnika [user] odgovorom servera.
-  Future<void> saveRefresh(
-    UserId user, {
-    required List<CollaborationRequest> requests,
-    required List<Provider> providers,
-    required List<Client> clients,
-    required DateTime refreshedAt,
-  });
-
-  /// Jedan zahtev posle uspešne akcije (odgovor servera).
-  Future<void> saveRequest(UserId user, CollaborationRequest request);
-
-  Future<void> enqueue(PendingOperation operation);
-
-  /// Red korisnika [user], najstarije operacije prve.
-  Future<List<PendingOperation>> pending(UserId user);
-
-  /// Posle neuspelog pokušaja: broj pokušaja, sledeći pokušaj i razlog.
-  Future<void> updatePending(PendingOperation operation);
-
-  /// Server je primenio operaciju [key] i njegov odgovor je upisan ([saveRequest]).
-  Future<void> removePending(String key);
-
-  /// Server je odbio: operacija izlazi iz reda i postaje odbijanje koje korisnik mora da vidi.
-  Future<void> reject(RejectedOperation rejection);
-
-  Future<void> acknowledge(String key);
-
-  /// Odjava ili istek prijave: briše podatke prijave korisnika [user] (zahteve, imena, vreme osvežavanja),
-  /// a neposlate operacije i nepotvrđena odbijanja ostaju za istog korisnika.
-  Future<void> clearSession(UserId user);
-}
-
-/// Zahtevi prijavljenog korisnika, prvo iz lokalne baze. Implementacija (`packages/sync`) čuva odgovore
-/// servera u bazi i šalje red; ekran i Bloc ne znaju da li je mreža tu.
+/// Zahtevi prijavljenog korisnika, prvo iz lokalne baze. Implementacija je u mobilnoj aplikaciji
+/// (`LocalFirstRequests`, drift): čuva odgovore servera u bazi i šalje red; ekran i Bloc ne znaju da li je mreža tu.
 abstract interface class MyRequestsFeed {
   /// Lokalna baza za prijavljenog korisnika; nova vrednost posle svake promene.
   Stream<RequestsSnapshot> watch();
@@ -275,7 +202,7 @@ abstract interface class MyRequestsFeed {
   /// Upisuje operaciju u trajni red (radi i bez mreže) i pokušava da je pošalje.
   Future<void> enqueue(RequestAction action, CollaborationRequest request);
 
-  /// Akcija koja radi samo uz mrežu (prihvatanje, revizija…); uspeh se upisuje u bazu. Bez mreže baca
+  /// Akcija koja radi samo uz mrežu (potvrda isporuke, revizija); uspeh se upisuje u bazu. Bez mreže baca
   /// [RepositoryException].
   Future<Result<CollaborationRequest>> applyNow(RequestAction action, CollaborationRequest request);
 
@@ -283,47 +210,17 @@ abstract interface class MyRequestsFeed {
   Future<void> acknowledge(String key);
 }
 
-/// Pravilo ponavljanja reda. Isto je zapisano u README-u (odeljak „Rad bez mreže“).
+/// Pravilo ponavljanja reda (isto je zapisano u `docs/sinhronizacija.md`):
 ///
-/// - Red šalje pri pokretanju aplikacije, posle prijave, kada se veza vrati i po tajmeru.
-/// - Ponavlja: nema veze, server ne odgovara na vreme, odgovor 5xx ili nečitljiv odgovor, ista operacija je
-///   još u toku na serveru. Razmak raste: [first], pa duplo, najviše [max]. Ne staje dok ne uspe.
-/// - Staje i čeka prijavu: istekla prijava (šalje se samo u ime istog korisnika, posle njegove prijave).
-/// - Ne ponavlja: server je odbio pravilom (4xx sa kodom iz domena); operacija izlazi iz reda.
-@immutable
-final class RetryPolicy {
-  const RetryPolicy({this.first = const Duration(seconds: 2), this.max = const Duration(minutes: 5)});
+/// - red šalje odmah posle upisa, pri pokretanju aplikacije, pri povratku u prvi plan i na svakih
+///   [retryEvery] dok ima neposlatih operacija ili dok server nije dostupan;
+/// - ponavlja posle greške za koju je [retriesAfter] `true` (nema veze, greška servera); ne staje dok ne uspe;
+/// - istekla prijava: red staje i čeka da se isti korisnik ponovo prijavi;
+/// - server je odbio pravilom (greška iz domena): operacija izlazi iz reda i ne šalje se ponovo.
+const retryEvery = Duration(seconds: 10);
 
-  final Duration first;
-  final Duration max;
-
-  /// Razmak posle [attempts] neuspelih pokušaja: 2 s, 4 s, 8 s … najviše 5 min.
-  Duration delayAfter(int attempts) {
-    if (attempts <= 0) return Duration.zero;
-    final micros = first.inMicroseconds * (1 << (attempts - 1).clamp(0, 30));
-    return micros >= max.inMicroseconds ? max : Duration(microseconds: micros);
-  }
-
-  /// Šta red radi sa operacijom posle neuspelog pokušaja.
-  SendOutcome outcomeOf(RepositoryFailure failure) => switch (failure) {
-    RepositoryFailure.unreachable || RepositoryFailure.serverError => SendOutcome.retryLater,
-    RepositoryFailure.sessionExpired => SendOutcome.waitForSignIn,
-  };
-}
-
-const retryPolicy = RetryPolicy();
-
-/// Ishod jednog pokušaja slanja operacije iz reda.
-enum SendOutcome {
-  /// Server je primenio operaciju (ili je već bila primenjena); izlazi iz reda.
-  done,
-
-  /// Server je odbio; izlazi iz reda kao [RejectedOperation].
-  rejected,
-
-  /// Privremena greška; ostaje u redu za sledeći pokušaj.
-  retryLater,
-
-  /// Prijava je istekla; ostaje u redu dok se isti korisnik ponovo ne prijavi.
-  waitForSignIn,
-}
+/// Da li red ponovo šalje operaciju posle ove greške.
+bool retriesAfter(RepositoryFailure failure) => switch (failure) {
+  RepositoryFailure.unreachable || RepositoryFailure.serverError => true,
+  RepositoryFailure.sessionExpired => false,
+};

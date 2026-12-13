@@ -1,3 +1,4 @@
+// Lažni server i prijava za testove reda i prijave bez mreže (local_first_test.dart).
 import 'package:domain/domain.dart';
 
 final createdAt = DateTime.utc(2026, 12, 8, 10);

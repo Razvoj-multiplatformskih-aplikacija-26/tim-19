@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/app.dart';
 import 'package:mobile/dependencies.dart';
-import 'package:sync/sync.dart';
+import 'package:drift/native.dart';
+import 'package:mobile/data/local/local_database.dart';
 import 'package:ui/ui.dart';
 
 import 'fake_notifications.dart';
@@ -13,12 +14,12 @@ const latency = Duration(milliseconds: 50);
 Future<AppDependencies> start(
   WidgetTester tester,
   String location, {
-  MemoryRequestsStore? store,
+  LocalDatabase? database,
   DeviceNotifications notifications = const NoDeviceNotifications(),
 }) async {
   await tester.binding.setSurfaceSize(const Size(420, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
-  final deps = AppDependencies.fake(latency: latency, store: store, notifications: notifications);
+  final deps = AppDependencies.fake(latency: latency, database: database, notifications: notifications);
   await tester.pumpWidget(SoundConnectApp(dependencies: deps, initialLocation: location));
   await tester.pumpAndSettle();
   return deps;
@@ -31,9 +32,9 @@ Future<void> cancelOnDetail(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Red se šalje sam: prvi ponovni pokušaj je posle 2 s ([retryPolicy]).
+/// Red se šalje sam: sledeći pokušaj je posle [retryEvery] (10 s).
 Future<void> waitForRetry(WidgetTester tester) async {
-  await tester.pump(const Duration(seconds: 3));
+  await tester.pump(retryEvery + const Duration(seconds: 1));
   await tester.pumpAndSettle();
 }
 
@@ -56,7 +57,7 @@ void main() {
     deps.fake!.offline = true;
     await cancelOnDetail(tester);
     expect(find.text(actionQueuedMessage(RequestAction.cancel)), findsOneWidget);
-    expect(find.text('Čeka slanje · nema veze sa serverom'), findsOneWidget);
+    expect(find.text('Čeka slanje'), findsOneWidget);
     expect(find.text('Otkazan'), findsOneWidget);
     expect(find.text('Otkaži zahtev'), findsNothing);
 
@@ -84,7 +85,6 @@ void main() {
     expect(find.byKey(const Key('ceka-slanje')), findsNothing);
     expect(notifications.shown.single.title, 'Server je odbio otkazivanje');
     expect(notifications.shown.single.body, 'Pružalac je u međuvremenu prihvatio zahtev.');
-    expect(notifications.shown.single.requestId, 'r-1');
 
     await tester.tap(find.text('Razumem'));
     await tester.pumpAndSettle();
@@ -92,11 +92,11 @@ void main() {
   });
 
   testWidgets('pokretanje bez mreže otvara prijavljenog korisnika i poslednje podatke', (tester) async {
-    final store = MemoryRequestsStore();
-    await start(tester, '/zahtevi', store: store);
+    final database = LocalDatabase(NativeDatabase.memory());
+    await start(tester, '/zahtevi', database: database);
     await tester.pumpWidget(const SizedBox());
 
-    final offline = AppDependencies.fake(latency: latency, store: store)..fake!.offline = true;
+    final offline = AppDependencies.fake(latency: latency, database: database)..fake!.offline = true;
     await tester.pumpWidget(SoundConnectApp(dependencies: offline, initialLocation: '/zahtevi'));
     await tester.pumpAndSettle();
     expect(find.text('Moji zahtevi'), findsWidgets);
@@ -119,7 +119,7 @@ void main() {
     await tester.tap(find.text('Ostani'));
     await tester.pumpAndSettle();
     expect(find.text('Odjaviti se?'), findsNothing);
-    expect((deps.store as MemoryRequestsStore).pendingOperations, hasLength(1));
+    expect(await tester.runAsync(() => deps.database.select(deps.database.pendingOperations).get()), hasLength(1));
     await tester.pumpWidget(const SizedBox());
   });
   group('obaveštenja (port plugina)', () {
@@ -135,14 +135,6 @@ void main() {
       await tester.tap(find.text('Uključi'));
       await tester.pumpAndSettle();
       expect(find.textContaining('kanal „Odbijene operacije“'), findsOneWidget);
-    });
-
-    testWidgets('dodir na obaveštenje otvara zahtev', (tester) async {
-      final notifications = FakeNotifications();
-      await start(tester, '/zahtevi', notifications: notifications);
-      notifications.opened.add('r-3');
-      await tester.pumpAndSettle();
-      expect(find.text('Zahtev može da se otkaže samo dok ga pružalac nije prihvatio.'), findsOneWidget);
     });
   });
 }
